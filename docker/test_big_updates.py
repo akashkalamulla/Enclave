@@ -76,16 +76,21 @@ def endoflife(releases: list[tuple[str, str, str | None]]) -> dict[str, Any]:
     return {"result": {"releases": rows}}
 
 
+def small_repo(test: unittest.TestCase) -> Path:
+    folder = TemporaryDirectory()
+    test.addCleanup(folder.cleanup)
+    for name, text in FILES.items():
+        file = Path(folder.name) / name
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(text)
+    return Path(folder.name)
+
+
 class OurPrograms(unittest.TestCase):
     def setUp(self) -> None:
-        folder = TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.repo = Path(folder.name)
-        for name, text in FILES.items():
-            self.write(name, text)
+        self.repo = small_repo(self)
 
     def write(self, name: str, text: str) -> None:
-        (self.repo / name).parent.mkdir(exist_ok=True)
         (self.repo / name).write_text(text)
 
     def test_the_four_images_and_every_direct_package(self) -> None:
@@ -495,13 +500,7 @@ class WriteDown(unittest.TestCase):
 
 class Main(unittest.TestCase):
     def setUp(self) -> None:
-        folder = TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.repo = Path(folder.name)
-        for name, text in FILES.items():
-            (self.repo / name).parent.mkdir(exist_ok=True)
-            (self.repo / name).write_text(text)
-
+        self.repo = small_repo(self)
         self.server = SmallGitHub(self)
         for path, releases in LISTS.items():
             self.server.answers["/" + path] = [(200, json.dumps(endoflife(releases)))]

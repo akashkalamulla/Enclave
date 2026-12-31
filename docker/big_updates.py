@@ -36,9 +36,8 @@ IMAGES = {  # name of the image: name in the list, name for the owner, which par
     "redis": ("redis", "Redis", "the short notes and the waiting jobs"),
     "node": ("nodejs", "Node", "the tools that build and test the page"),
 }
-BIG_STEP = {
-    "python": 2
-}  # how many numbers count. 3.14 to 3.15 is a big step, for all others only the first one
+# How many numbers of a version make a big step. 3.14 to 3.15 is one. For all others only the first number counts
+BIG_STEP = {"python": 2}
 IMAGE_FILES = (
     "compose.yaml",
     "compose.override.yaml",
@@ -150,9 +149,9 @@ def _text(version: tuple[int, ...]) -> str:
     return ".".join(str(number) for number in version)
 
 
-def look_up(program: Program, read_json: Callable[[str], Any], today: date) -> News:
+def look_up(program: Program, ask_list: Callable[[str], Any], today: date) -> News:
     address = LISTS[program.source].format(key=program.key)
-    answer = read_json(address)
+    answer = ask_list(address)
     try:
         if program.source == "endoflife":
             newest, repairs_end = _from_endoflife(
