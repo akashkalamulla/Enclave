@@ -98,3 +98,12 @@ def test_the_web_server_writes_no_second_line_for_a_request(capsys: pytest.Captu
     assert not access.hasHandlers()
     access.info("GET /holiday.jpg")
     assert "".join(capsys.readouterr()) == ""
+
+
+def test_a_level_that_only_a_library_knows_does_not_break_anything(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging(SETTINGS)
+    logging.getLogger("some.library").log(35, "could not open holiday.jpg")
+    line = json.loads(capsys.readouterr().out)
+    assert (line["event"], line["level"], line["place"]) == ("library_message", "warning", "some.library")

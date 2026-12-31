@@ -102,4 +102,6 @@ class _FromLibraries(logging.Handler):
             text = record.msg.strip()
             if "\n" not in text:
                 event = _FixedText(text)
-        structlog.get_logger().log(record.levelno, event, place=record.name, exc_info=record.exc_info)
+        # Some libraries have levels of their own, like 35. structlog knows only 10, 20, 30, 40 and 50
+        level = min(record.levelno // 10 * 10, logging.CRITICAL)
+        structlog.get_logger().log(level, event, place=record.name, exc_info=record.exc_info)
