@@ -497,7 +497,7 @@ The numbers behind the approved pictures `SideMenu`, `TopBar` and `Files`. All o
 | Top bar | glass, padding 10, corner 20. Search 44 high, corner 12, `rgba(3,6,16,.5)`. Alert dot 8 px, `#fb7185` |
 
 - [x] **Step 1: Make the package and the container.** The packages install in Docker, Vite answers at `http://localhost:5173`, `/api` goes to the server, and `npm run typecheck` is clean. `docker-dev.sh` installs the packages again only when `package-lock.json` has changed: tried with a restart (no) and a changed file with `up --build` (yes).
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 ```tsx
 test('the menu has the entries of the picture, in this order', () => {
@@ -532,14 +532,14 @@ test.each([
 
   Run: `docker compose up -d web` (without `--wait`: there is no page yet, so `web` is not healthy), then `docker compose exec web npm test`. Expected: it fails, because `./SideMenu` does not exist.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
   - `tokens.css` holds every value of `05-frontend.md` section 7 and of the table above in one `@theme` block. It starts with `--color-*: initial`, so Tailwind's own colours don't exist. The fonts are `Inter Variable`, `Space Grotesk Variable` and `JetBrains Mono Variable`
   - Glass is `rgba(17,23,40,.55)` with `blur(25px) saturate(140%)`, and solid `rgba(17,23,40,.92)` where a browser can't blur
   - Icons come from `lucide-react`, only the logo is our own
   - An entry without a page is `<a role="link" aria-disabled="true">` without an address
   - ESLint: `strictTypeChecked` of typescript-eslint, the React hooks rules, and the bans of the test. In tests, `!` is allowed. The rule that features never import each other comes with the first feature folder, in feature 3
-- [ ] **Step 4: See them pass.** Run: `docker compose exec web npm test`, `npm run lint`, `npm run typecheck`. Expected: all green.
-- [ ] **Step 5: Check it by hand,** after `docker compose up -d --wait`: now all 5 parts are healthy
+- [x] **Step 4: See them pass.** Run: `docker compose exec web npm test`, `npm run lint`, `npm run typecheck`. Expected: all green.
+- [x] **Step 5: Check it by hand,** after `docker compose up -d --wait`: now all 5 parts are healthy
 
 | Do | Expected |
 | --- | --- |
@@ -548,7 +548,7 @@ test.each([
 | `curl.exe -i --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGVzdHRlc3R0ZXN0dGVzdA==" http://localhost:5173/api/v1/ws` | `403` from the API. There is no such route yet, but the call got through the proxy |
 | Change a word in `SideMenu.tsx` and save | The page shows it without a reload |
 
-- [ ] **Step 6: Commit:** `Add the page with the approved menu and top bar`
+- [x] **Step 6: Commit:** `Add the page with the approved menu and top bar`
 
 ---
 

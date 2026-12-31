@@ -1,0 +1,80 @@
+/* Every colour, corner and font of Enclave. No other file has a colour value.
+   The first line removes Tailwind's own colours, so only these exist. */
+@theme {
+  --color-*: initial;
+
+  --color-page: #070b16;
+  --color-glow-teal: rgba(45, 212, 191, 0.2);
+  --color-glow-indigo: rgba(99, 102, 241, 0.2);
+  --color-glow-sky: rgba(56, 189, 248, 0.1);
+
+  /* Surfaces */
+  --color-glass: rgba(17, 23, 40, 0.55);
+  --color-glass-solid: rgba(17, 23, 40, 0.92);
+  --color-line: rgba(255, 255, 255, 0.1);
+  --color-box: rgba(255, 255, 255, 0.03);
+  --color-box-line: rgba(255, 255, 255, 0.08);
+  --color-control: rgba(255, 255, 255, 0.06);
+  --color-control-line: rgba(255, 255, 255, 0.12);
+  --color-active: rgba(255, 255, 255, 0.08);
+  --color-active-line: rgba(255, 255, 255, 0.14);
+  --color-field: rgba(3, 6, 16, 0.5);
+  --color-track: rgba(255, 255, 255, 0.12);
+  --color-vault: rgba(94, 234, 212, 0.09);
+  --color-vault-line: rgba(94, 234, 212, 0.3);
+  --color-account: rgba(99, 102, 241, 0.3);
+  --color-account-line: rgba(165, 180, 252, 0.4);
+
+  /* Text */
+  --color-white: #ffffff;
+  --color-main: #e8edf6;
+  --color-soft: #a9b4c8;
+  --color-muted: #8a95ab;
+  --color-nav: #c3cbdb;
+  --color-vault-title: #8af2e1;
+
+  /* Accent and supporting hues */
+  --color-teal: #5eead4;
+  --color-link: #7dd3c8;
+  --color-link-hover: #b6f5ec;
+  --color-violet: #c4b5fd;
+  --color-blue: #93c5fd;
+  --color-indigo: #c7d2fe;
+  --color-orange: #fdba74;
+  --color-rose: #fda4af;
+  --color-rose-strong: #fb7185;
+
+  /* Bars */
+  --color-bar-pool: #2dd4bf;
+  --color-bar-primary: #a5b4fc;
+
+  /* Tints behind chips */
+  --color-blue-tint: rgba(96, 165, 250, 0.14);
+  --color-teal-tint: rgba(94, 234, 212, 0.12);
+  --color-violet-tint: rgba(167, 139, 250, 0.16);
+  --color-orange-tint: rgba(251, 146, 60, 0.14);
+  --color-rose-tint: rgba(251, 113, 133, 0.14);
+
+  /* Numbers in the menu */
+  --color-count-links: #d5dcff;
+  --color-count-links-tint: rgba(165, 180, 252, 0.2);
+  --color-count-security-tint: rgba(251, 146, 60, 0.17);
+  --color-count-activity-tint: rgba(251, 113, 133, 0.17);
+
+  --radius-*: initial;
+  --radius-chip: 8px;
+  --radius-control: 12px;
+  --radius-box: 14px;
+  --radius-card: 16px;
+  --radius-bar: 20px;
+  --radius-panel: 24px;
+
+  --shadow-glass: 0 12px 40px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  /* From this width on, the menu stands beside the page */
+  --breakpoint-wide: 850px;
+}

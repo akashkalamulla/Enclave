@@ -22,7 +22,7 @@ You need Docker Desktop, and it must run. Open PowerShell in this folder.
 
 | Address | What it is |
 | --- | --- |
-| `http://localhost:5173` | The page. It follows with task 5 of feature 1 |
+| `http://localhost:5173` | The page |
 | `http://localhost:5173/api/v1/healthz` | The server says if it is healthy |
 | `http://localhost:8025` | The test mailbox. It catches every email that Enclave sends while you build |
 | `localhost:5434` | The test database, user and database `enclave` |
@@ -46,7 +46,7 @@ When you save a file, the server and the page take it in by themselves.
 
 ## Checks
 
-The server must run for these.
+The server and the page must run for these.
 
 ```powershell
 docker compose exec api pytest
@@ -55,6 +55,10 @@ docker compose exec api ruff format --check .
 docker compose exec api mypy
 docker compose exec api bandit -q -r src
 docker compose exec api pip-audit --skip-editable
+docker compose exec web npm test
+docker compose exec web npm run lint
+docker compose exec web npm run typecheck
+docker compose exec web npm audit --omit=dev
 docker compose run --rm tools python -m unittest discover -s /docker
 docker compose --profile "*" config --format json | docker compose run --rm -T tools python /docker/check_compose.py
 ```
