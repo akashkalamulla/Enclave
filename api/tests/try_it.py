@@ -82,7 +82,8 @@ async def server_can_not_change_a_table(report: Report) -> None:
             "DROP TABLE owner",
             "DELETE FROM owner",
         ):
-            await must_be_refused(report, connection, text(command), NOT_ALLOWED, command)
+            number, words = await try_and_undo(connection, text(command))
+            report.came_out(number == NOT_ALLOWED, f"{command}: {words}")
 
 
 async def there_is_only_one_owner(report: Report) -> None:
@@ -96,20 +97,14 @@ async def there_is_only_one_owner(report: Report) -> None:
         anna = {"email": "anna@example.com", "password_hash": "$argon2id$only-a-test"}
         await connection.execute(insert(Owner).values(anna))
         report.came_out(True, "The first owner is made")
-        await must_be_refused(
-            report,
-            connection,
-            insert(Owner).values(anna | {"email": "ben@example.com"}),
-            ALREADY_THERE,
-            "A second owner",
+        number, words = await try_and_undo(
+            connection, insert(Owner).values(anna | {"email": "ben@example.com"})
         )
-        await must_be_refused(
-            report,
-            connection,
-            insert(Owner).values(anna | {"password_hash": "hunter2"}),
-            AGAINST_A_RULE,
-            "A readable password",
+        report.came_out(number == ALREADY_THERE, f"A second owner: {words}")
+        number, words = await try_and_undo(
+            connection, insert(Owner).values(anna | {"password_hash": "hunter2"})
         )
+        report.came_out(number == AGAINST_A_RULE, f"A readable password: {words}")
         await connection.rollback()
         left = await connection.scalar(select(func.count()).select_from(Owner))
     report.came_out(left == 0, "All of it is undone, no test owner is left")
@@ -185,22 +180,17 @@ async def connected(address: SecretStr) -> AsyncIterator[AsyncConnection]:
     await engine.dispose()
 
 
-async def must_be_refused(
-    report: Report, connection: AsyncConnection, command: Executable, reason: str, words: str
-) -> None:
-    """Undone in every case, also when the database does it by mistake."""
+async def try_and_undo(connection: AsyncConnection, command: Executable) -> tuple[str | None, str]:
+    """The number and the words of the error, or no number when the database did it. Undone in every case."""
     point = await connection.begin_nested()
     try:
         await connection.execute(command)
     except DBAPIError as error:
         cause = error.orig.__cause__ if error.orig else None
-        report.came_out(
-            getattr(cause, "sqlstate", None) == reason, f"{words}: refused, {cause}".splitlines()[0]
-        )
-    else:
-        report.came_out(False, f"{words}: the database did it")
+        return getattr(cause, "sqlstate", None), f"refused, {cause}".splitlines()[0]
     finally:
         await point.rollback()
+    return None, "the database did it"
 
 
 async def _all_steps(steps: list[Step]) -> int:
