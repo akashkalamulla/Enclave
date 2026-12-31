@@ -67,13 +67,13 @@ Each line has its test in the task that is named.
 
 **Files:** `.github/dependabot.yml`
 
-- [ ] **Step 1:** `ignore` with `update-types: ["version-update:semver-major"]`:
+- [x] **Step 1:** `ignore` with `update-types: ["version-update:semver-major"]`:
   - `uv` and `npm`: for `"*"`, because the log reads every direct package.
   - `docker` and `docker-compose`: for `python`, `postgres`, `redis` and `node`. `python` also gets `"version-update:semver-minor"`.
   - `github-actions`: nothing.
 
   So no big version is hidden without a line in the log. The weekly run, the 3 days and the groups stay.
-- [ ] **Step 2:** Commit. The proof comes in task 6: only GitHub can read this file, and only on `dev`.
+- [x] **Step 2:** Commit. The proof comes in task 6: only GitHub can read this file, and only on `dev`.
 
 ### Task 2: Find the news
 
