@@ -90,6 +90,4 @@ The two differences from the spec are D35 in `docs/spec/10-decisions.md`.
 
 ## Open questions or follow-ups
 
-- `docs/spec/04-backend.md`, section 8, still names the settings `DATABASE_URL_FILE` and `MIGRATE_DATABASE_URL_FILE`. The server reads the files `db_app_url` and `db_migrate_url`, as in `08-dev-environment.md`. The owner decides if the text changes.
 - For wrong input, the list of routes shows FastAPI's own shape of the answer and not ours. It is in `docs/handover.md`, for feature 3.
-- The small updates that wait come right after this feature (`docs/handover.md`).
