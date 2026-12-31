@@ -105,14 +105,14 @@ Each line has its test in the task that is named.
 - `write_down(news: News, github: GitHub, assignee: str, today: date) -> None`
 - `main()`: ends with 1 if one list gave no answer. With `--show` it only prints, and it needs no GitHub.
 
-- [ ] **Step 1: Write the tests against a small GitHub inside the test, and see them fail**
+- [x] **Step 1: Write the tests against a small GitHub inside the test, and see them fail**
   - A new big version opens an issue with label and assignee. The text says from, to, used by, and "repairs until". Without a date it says that no list has one.
   - The second run changes nothing. A newer big version changes the open issue, and a comment says so, because a change alone sends no email.
   - 91 days: nothing. 90, 30 and 0 days: one comment each, never two for the same step. A first run at 29 days writes only the 30-day comment. A new end date starts again.
   - Redis with a small update: an issue from day 90 on, and it says that a small update is enough.
   - The five lines of "Review focus".
-- [ ] **Step 2:** Write the code, and see them pass.
-- [ ] **Step 3:** Commit.
+- [x] **Step 2:** Write the code, and see them pass.
+- [x] **Step 3:** Commit.
 
 ### Task 4: The weekly job
 
