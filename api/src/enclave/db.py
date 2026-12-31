@@ -1,11 +1,12 @@
 """The way to the database. Only this file knows how to connect."""
 
 from collections.abc import AsyncIterator
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, ClassVar
 
 from fastapi import Depends, Request
 from pydantic import SecretStr
-from sqlalchemy import text
+from sqlalchemy import DateTime, MetaData, Text, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -20,10 +21,25 @@ COMMAND_SECONDS = 30
 # The database stops a slow command itself. This one is for a database that says nothing at all
 SILENCE_SECONDS = 35
 IDLE_TRANSACTION_SECONDS = 60
+# For a migration: everybody who needs the table waits behind a migration that waits. So it gives up soon
+LOCK_SECONDS = 5
 
 
 class Base(DeclarativeBase):
     """Every table of Enclave."""
+
+    # Text without a limit, and every time with its time zone
+    type_annotation_map: ClassVar = {str: Text(), datetime: DateTime(timezone=True)}
+    # The names that PostgreSQL would give. With a fixed name, a later migration can change a rule
+    metadata = MetaData(
+        naming_convention={
+            "pk": "%(table_name)s_pkey",
+            "fk": "%(table_name)s_%(column_0_N_name)s_fkey",
+            "uq": "%(table_name)s_%(column_0_N_name)s_key",
+            "ix": "%(table_name)s_%(column_0_N_name)s_idx",
+            "ck": "%(table_name)s_%(constraint_name)s_check",
+        }
+    )
 
 
 def make_engine(url: SecretStr) -> AsyncEngine:

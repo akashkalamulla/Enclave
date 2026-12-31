@@ -40,14 +40,18 @@ line-length = 110
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "RUF"]
 
+[tool.ruff.lint.isort]
+# Our folder alembic/ has the same name as the package
+known-third-party = ["alembic"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
 
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["src", "tests"]
-mypy_path = ["src", "tests"]
+files = ["src", "tests", "alembic"]
+mypy_path = ["src", "tests", "alembic"]
 # Two folders of tests may have files with the same name
 explicit_package_bases = true
 

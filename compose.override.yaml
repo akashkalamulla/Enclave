@@ -12,6 +12,14 @@ services:
     volumes:
       - ./api/src:/app/src
       - ./api/tests:/app/tests
+      - ./api/alembic:/app/alembic
+
+  migrate:
+    build:
+      target: dev
+    volumes:
+      - ./api/src:/app/src
+      - ./api/alembic:/app/alembic
 
   web:
     build:

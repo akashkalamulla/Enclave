@@ -133,11 +133,11 @@ Why not return the 401 answer? The checks of feature 6 (`gate_checks`) are depen
 
 **Files:** `api/alembic.ini`, `api/alembic/env.py`, `api/alembic/versions/0001_owner.py`, `api/src/enclave/owner.py`, `api/Dockerfile`, the Compose files, tests
 
-- [ ] **Step 1: Tests first,** against `enclave_test`, with the role of the server: up, down and up again works. The tables in the code and in the database are the same. A second owner is refused. A password that is not hashed is refused. `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE` and `TRUNCATE` are refused. A list says for every table exactly which rights the server has, so a new table without a decision makes the test fail.
-- [ ] **Step 2:** Alembic with the secret `db_migrate_url`, and 5 seconds limit for waiting for a lock.
-- [ ] **Step 3:** The helper `migrate` in both builds: after `db-roles`, before `api`.
-- [ ] **Step 4: The rights are the owner's piece. The owner writes it, so stop here.** Leave `TODO(human)` in the migration. Hint: the server must read the owner, make the owner once, and change the password later. It never deletes the owner. Which of `SELECT`, `INSERT`, `UPDATE`, `DELETE` does it need? While the piece is empty, the migration must fail and make no table. A table without its rights would stay that way, because a finished migration never runs again.
-- [ ] **Step 5:** See all tests pass, start the real build, commit.
+- [x] **Step 1: Tests first,** against `enclave_test`, with the role of the server: up, down and up again works. The tables in the code and in the database are the same. A second owner is refused. A password that is not hashed is refused. `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE` and `TRUNCATE` are refused. A list says for every table exactly which rights the server has, so a new table without a decision makes the test fail.
+- [x] **Step 2:** Alembic with the secret `db_migrate_url`, and 5 seconds limit for waiting for a lock.
+- [x] **Step 3:** The helper `migrate` in both builds: after `db-roles`, before `api`.
+- [x] **Step 4: The rights are the owner's piece. The owner writes it, so stop here.** Leave `TODO(human)` in the migration. Hint: the server must read the owner, make the owner once, and change the password later. It never deletes the owner. Which of `SELECT`, `INSERT`, `UPDATE`, `DELETE` does it need? While the piece is empty, the migration must fail and make no table. A table without its rights would stay that way, because a finished migration never runs again.
+- [x] **Step 5:** See all tests pass, start the real build, commit.
 
 ### Task 5: The list of all routes
 
