@@ -60,5 +60,5 @@ uv sync --project api --frozen
 | You see | Do this |
 | --- | --- |
 | `failed to connect to the docker API` | Start Docker Desktop and wait until it is ready |
-| `port is already allocated` or `address already in use` | Copy `.env.example` to `.env`, change that number, start again |
+| `port is already allocated` or `ports are not available` | Copy `.env.example` to `.env`, change that number, start again |
 | `secret file ... does not exist` | `docker compose down`, then step 1 of "First start", then start again |
