@@ -1,4 +1,5 @@
-/* Every colour, corner and font of Enclave. No other file has a colour value.
+/* Every colour, corner and font of Enclave. Only index.html and favicon.svg have a colour value too,
+   because they can't read this file.
    The first line removes Tailwind's own colours, so only these exist. */
 @theme {
   --color-*: initial;

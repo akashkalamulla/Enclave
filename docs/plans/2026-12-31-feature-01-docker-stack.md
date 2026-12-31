@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** approved by the owner on 2026-12-31, with four changes: the folder `C:\Enclave`, a Python venv, ten general skills, and another Claude account writes the code.
-**Done and tested:** every checked box below. **Next:** the first open box.
+**Done and tested:** every checked box below. **Next:** task 8, step 5, together with the owner.
 **Date:** 2026-12-31
 
 **Goal:** One command starts all parts of Enclave on your PC, and a page with your approved menu shows that the server runs.
@@ -746,7 +746,7 @@ test('the web server answers as decided', async ({ request }) => {
 - Consumes: all commands of the tasks before
 - Produces: the check `checks` on every push
 
-- [ ] **Step 1: Write `checks.yml`**
+- [x] **Step 1: Write `checks.yml`**
   - It runs on every push, once a week and by hand. Not on `pull_request` too: everything would run twice and use the free minutes twice
   - `permissions: contents: read`, `runs-on: ubuntu-26.04`, `timeout-minutes: 20`, an older run of the same branch is stopped. Checkout with `persist-credentials: false`. No secrets are stored at GitHub
   - `web/e2e-results/` is kept for 7 days when something failed
@@ -773,9 +773,9 @@ docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e
 docker compose -f compose.yaml -f compose.prod.yaml down -v
 ```
 
-- [ ] **Step 2: Write `dependabot.yml`:** once a week, `cooldown: default-days: 3`, small updates in one group for each kind: `uv` in `/api`, `npm` in `/web`, `docker` in `/api` and `/web`, `docker-compose` and `github-actions` in `/`.
-- [ ] **Step 3: Run the whole list on the PC.** Expected: every command ends with 0.
-- [ ] **Step 4: Write `docs/features/01-docker-stack.md`** with the template of `07-build-plan.md`. It also names everything that differs from the spec (section 5 of this plan). Commit: `Check every change on GitHub, and add the note for feature 1`.
+- [x] **Step 2: Write `dependabot.yml`:** once a week, `cooldown: default-days: 3`, small updates in one group for each kind: `uv` in `/api`, `npm` in `/web`, `docker` in `/api` and `/web`, `docker-compose` and `github-actions` in `/`.
+- [x] **Step 3: Run the whole list on the PC.** Expected: every command ends with 0.
+- [x] **Step 4: Write `docs/features/01-docker-stack.md`** with the template of `07-build-plan.md`. It also names everything that differs from the spec (section 5 of this plan). Commit: `Check every change on GitHub, and add the note for feature 1`.
 - [ ] **Step 5: Go through it with the owner**
   - `docker compose up`, open the page, the card says "Running"
   - compare the menu and the top bar with the approved pictures

@@ -27,7 +27,7 @@ These are not in `spec/11-open-questions.md`.
 
 - **2:** the server does not show `openapi.json`, because a list of all addresses helps an attacker. `npm run gen:api` needs that list. `create_app().openapi()` still makes it (tried), so write it to a file, or show it only in `dev`.
 - **3 and 16:** the page for the receiver of a share must show the file name before the password, but the API gives it only after the unlock.
-- **8:** a session cookie can't be set over a WebSocket. It needs an HTTP route "complete sign-in" and a token for the time before the session.
+- **8:** a session cookie can't be set over a WebSocket. It needs an HTTP route "complete sign-in" and a token for the time before the session. A bug inside a WebSocket gets no code like `E-7Q4K` yet, because `AnswerMiddleware` handles only HTTP. ESLint refuses `caches`, so the service worker needs an exception.
 - **8 and 10:** "Sign out everywhere" on the phone has no route that also ends the phone's own session.
 - **9:** changing the vault key has no place in the build plan, no key version, and no rule for a change that stops halfway. It also needs the recovery key typed in, or a new kit. `POST /vault/recovery` is public but happens after sign-in. `POST /setup` is open to the first visitor.
 - **10:** "Passkey to open" can be bypassed: the flags of `PATCH /folders/{id}` need only a session, and so does a move to a folder with the same storage rule. `/folders/tree` and `/starred` also show locked items.

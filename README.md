@@ -44,23 +44,29 @@ Only this PC can reach these addresses.
 
 When you save a file, the server and the page take it in by themselves.
 
-## Checks
+## All checks
 
-The server and the page must run for these.
+GitHub runs this list on every push (`.github/workflows/checks.yml`). It works on this PC too, from top to bottom. While you build, you need only the lines in the middle, and the server and the page must run for them.
 
 ```powershell
-docker compose exec api pytest
-docker compose exec api ruff check .
-docker compose exec api ruff format --check .
-docker compose exec api mypy
-docker compose exec api bandit -q -r src
-docker compose exec api pip-audit --skip-editable
-docker compose exec web npm test
-docker compose exec web npm run lint
-docker compose exec web npm run typecheck
-docker compose exec web npm audit --omit=dev
+docker compose run --rm tools python /docker/dev_secrets.py
+docker compose up --build -d --wait
 docker compose run --rm tools python -m unittest discover -s /docker
 docker compose --profile "*" config --format json | docker compose run --rm -T tools python /docker/check_compose.py
+docker compose exec -T api ruff check .
+docker compose exec -T api ruff format --check .
+docker compose exec -T api mypy
+docker compose exec -T api bandit -q -r src
+docker compose exec -T api pip-audit --skip-editable
+docker compose exec -T api pytest -q
+docker compose exec -T web npm run lint
+docker compose exec -T web npm run typecheck
+docker compose exec -T web npm test
+docker compose exec -T web npm audit --omit=dev
+docker compose down
+docker compose -f compose.yaml -f compose.prod.yaml up --build -d --wait
+docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e
+docker compose -f compose.yaml -f compose.prod.yaml down -v
 ```
 
 ## The real build
