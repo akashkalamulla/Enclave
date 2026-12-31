@@ -143,8 +143,8 @@ Why not return the 401 answer? The checks of feature 6 (`gate_checks`) are depen
 
 **Files:** `api/openapi.json`, `api/tests/save_routes.py`, `api/tests/unit/test_openapi.py`
 
-- [ ] **Step 1: Test first:** the file is the same as `create_app().openapi()`. When not, the text of the error names the command: `docker compose exec api python tests/save_routes.py`.
-- [ ] **Step 2:** Write the command and the file, see the test pass, commit.
+- [x] **Step 1: Test first:** the file is the same as `create_app().openapi()`. When not, the text of the error names the command: `docker compose exec api python tests/save_routes.py`.
+- [x] **Step 2:** Write the command and the file, see the test pass, commit.
 
 ### Task 6: One command to try it
 

@@ -46,7 +46,7 @@ async def run_checks(checks: Sequence[Check], seconds: float = 2.0) -> list[bool
             task.cancel()
 
 
-@router.get("/healthz")
+@router.get("/healthz", responses={503: {"model": HealthBody, "description": "Not healthy"}})
 async def healthz(request: Request, response: Response) -> HealthBody:
     word = overall(await run_checks(request.app.state.health_checks))
     if word != "ok":

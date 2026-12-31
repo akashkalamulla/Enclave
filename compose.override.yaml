@@ -12,6 +12,8 @@ services:
     volumes:
       - ./api/src:/app/src
       - ./api/tests:/app/tests
+      # So that a test can compare it, and a command can write it
+      - ./api/openapi.json:/app/openapi.json
       - ./api/alembic:/app/alembic
 
   migrate:

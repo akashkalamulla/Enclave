@@ -32,6 +32,7 @@ For everybody who plans or builds a feature.
 
 These are not in `spec/11-open-questions.md`.
 
+- **3:** for wrong input, the list of all routes (`api/openapi.json`) shows FastAPI's own shape of the 422 answer, and not ours (`ErrorBody` in `api/src/enclave/errors.py`). Feature 3 has the first routes with input. Without a repair, the page's client is made from a wrong list.
 - **3 and 16:** the page for the receiver of a share must show the file name before the password, but the API gives it only after the unlock.
 - **8:** a session cookie can't be set over a WebSocket. It needs an HTTP route "complete sign-in" and a token for the time before the session. A bug inside a WebSocket gets no code like `E-7Q4K` yet, because `AnswerMiddleware` handles only HTTP.
 - **8, the screens:** ESLint refuses `caches`, so the service worker needs an exception.
