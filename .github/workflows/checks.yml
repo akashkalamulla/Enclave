@@ -30,6 +30,7 @@ jobs:
       - run: docker compose up --build -d --wait
       - run: docker compose run --rm tools python -m unittest discover -s /docker
       - run: docker compose --profile "*" config --format json | docker compose run --rm -T tools python /docker/check_compose.py
+      - run: docker compose -f compose.yaml -f compose.prod.yaml --profile "*" config --format json | docker compose run --rm -T tools python /docker/check_compose.py
       - run: docker compose exec -T api ruff check .
       - run: docker compose exec -T api ruff format --check .
       - run: docker compose exec -T api mypy

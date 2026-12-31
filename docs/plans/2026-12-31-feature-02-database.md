@@ -92,11 +92,11 @@ If somebody breaks into the server later, they can't delete a table or change th
 
 **Files:** `docker/dev_secrets.py`, `docker/db-roles.sh` (new), `docker/check_compose.py`, their tests, the three Compose files, `secrets/README.md`
 
-- [ ] **Step 1: Tests first.** `dev_secrets`: makes `db_app_url` and `db_migrate_url` as `postgresql+asyncpg://ROLE:PASSWORD@postgres:5432/enclave`, two different passwords, shows only names. `check_compose`: in `enclave-check`, a service other than `migrate` and `db-roles` that gets `db_migrate_url` is a problem, and so is `ENCLAVE_TEST_DB`. In both projects, a service other than `db-roles` and `postgres` that gets `postgres_password` is a problem.
-- [ ] **Step 2:** `db-roles`: the postgres image, starts when `postgres` is healthy, runs one script, ends. It can run again and again. Both roles: no superuser, no new roles, no new databases. Nobody else may connect. `enclave_test` only when `ENCLAVE_TEST_DB=yes`, which only `compose.override.yaml` sets. PostgreSQL writes no SQL commands and no error details into its log, so no password and no row gets in there.
-- [ ] **Step 3:** Look by hand: start twice, change one password file, start again, sign in with the new one. A missing file: the helper ends with its name.
-- [ ] **Step 4:** One more line in "All checks" and in `checks.yml`: `check_compose.py` also looks at the real build.
-- [ ] **Step 5:** Commit.
+- [x] **Step 1: Tests first.** `dev_secrets`: makes `db_app_url` and `db_migrate_url` as `postgresql+asyncpg://ROLE:PASSWORD@postgres:5432/enclave`, two different passwords, shows only names. `check_compose`: in `enclave-check`, a service other than `migrate` and `db-roles` that gets `db_migrate_url` is a problem, and so is `ENCLAVE_TEST_DB`. In both projects, a service other than `db-roles` and `postgres` that gets `postgres_password` is a problem.
+- [x] **Step 2:** `db-roles`: the postgres image, starts when `postgres` is healthy, runs one script, ends. It can run again and again. Both roles: no superuser, no new roles, no new databases. Nobody else may connect. `enclave_test` only when `ENCLAVE_TEST_DB=yes`, which only `compose.override.yaml` sets. PostgreSQL writes no SQL commands and no error details into its log, so no password and no row gets in there.
+- [x] **Step 3:** Look by hand: start twice, change one password file, start again, sign in with the new one. A missing file: the helper ends with its name.
+- [x] **Step 4:** One more line in "All checks" and in `checks.yml`: `check_compose.py` also looks at the real build.
+- [x] **Step 5:** Commit.
 
 ### Task 2: The server reads its secret file
 

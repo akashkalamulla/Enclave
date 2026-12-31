@@ -18,6 +18,9 @@ services:
     tmpfs:
       - /tmp
 
+  db-roles:
+    <<: *strict
+
   caddy:
     <<: *strict
     build:

@@ -7,9 +7,11 @@ services:
     build:
       context: .
       dockerfile: api/Dockerfile
+    secrets:
+      - db_app_url
     depends_on:
-      postgres:
-        condition: service_healthy
+      db-roles:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
@@ -22,6 +24,8 @@ services:
 
   postgres:
     image: postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    # Its log gets no SQL command and no details of an error: they hold passwords, email addresses and whole rows
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
     environment:
       POSTGRES_USER: enclave
       POSTGRES_DB: enclave
@@ -40,6 +44,23 @@ services:
       start_period: 60s
       start_interval: 1s
 
+  # Runs at every start, makes the two database roles, and ends. The server waits for it
+  db-roles:
+    image: postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    entrypoint: ["bash", "/db-roles.sh"]
+    user: postgres
+    secrets:
+      - postgres_password
+      - db_app_url
+      - db_migrate_url
+    volumes:
+      - ./docker/db-roles.sh:/db-roles.sh:ro
+    tmpfs:
+      - /tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   redis:
     image: redis:8.8.6-trixie@sha256:31a130963a44952ac344ca5e260334c491e5d69a8f93e38cd1654a2b300be0e1
     command: ["redis-server", "--appendonly", "yes"]
@@ -56,6 +77,10 @@ services:
 secrets:
   postgres_password:
     file: ./secrets/postgres_password
+  db_app_url:
+    file: ./secrets/db_app_url
+  db_migrate_url:
+    file: ./secrets/db_migrate_url
 
 volumes:
   pgdata:
