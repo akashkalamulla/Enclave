@@ -74,7 +74,7 @@ services:
         condition: service_healthy
 
   redis:
-    image: redis:8.8.6-trixie@sha256:31a130963a44952ac344ca5e260334c491e5d69a8f93e38cd1654a2b300be0e1
+    image: redis:8.12.2-trixie@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redisdata:/data
