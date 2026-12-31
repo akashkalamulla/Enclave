@@ -126,13 +126,13 @@ Each line has its test in the task that is named.
 
 **Files:** `docs/spec/10-decisions.md` (D33, D34), `CLAUDE.md`, `docs/prompts/backend.md`, `docs/handover.md`, `README.md`, and the note template in `docs/spec/07-build-plan.md`
 
-- [ ] **Step 1:** D33, updates: the filter, small ones on `fix/updates-YYYY-MM-DD` before each feature, when a reminder arrives in the log, and at least once a month when Enclave is live and no feature is being built, the Playwright pair, a red one stays out with a reason, the log, how an issue ends. Never write "closes #6" in a commit: GitHub would close the issue in `dev`, before production.
-- [ ] **Step 2:** D34, skills: the whole table, the superpowers skills, and the part "Skills". The note template in `07-build-plan.md` gets this part too.
-- [ ] **Step 3:** The short form of both in `CLAUDE.md`. The line about the skills goes away.
-- [ ] **Step 4:** `docs/prompts/backend.md`: small updates before a new feature, the skills at their steps, the part "Skills" in plan and note, close the issue after production.
-- [ ] **Step 5:** `docs/handover.md`, feature 18: `enclave status` and the alerts show open big updates and the end of repairs. And the weekly jobs stop after 60 days without activity.
-- [ ] **Step 6:** `README.md`: how updates come in, and how to start the job by hand.
-- [ ] **Step 7:** Commit.
+- [x] **Step 1:** D33, updates: the filter, small ones on `fix/updates-YYYY-MM-DD` before each feature, when a reminder arrives in the log, and at least once a month when Enclave is live and no feature is being built, the Playwright pair, a red one stays out with a reason, the log, how an issue ends. Never write "closes #6" in a commit: GitHub would close the issue in `dev`, before production.
+- [x] **Step 2:** D34, skills: the whole table, the superpowers skills, and the part "Skills". The note template in `07-build-plan.md` gets this part too.
+- [x] **Step 3:** The short form of both in `CLAUDE.md`. The line about the skills goes away.
+- [x] **Step 4:** `docs/prompts/backend.md`: small updates before a new feature, the skills at their steps, the part "Skills" in plan and note, close the issue after production.
+- [x] **Step 5:** `docs/handover.md`, feature 18: `enclave status` and the alerts show open big updates and the end of repairs. And the weekly jobs stop after 60 days without activity.
+- [x] **Step 6:** `README.md`: how updates come in, and how to start the job by hand.
+- [x] **Step 7:** Commit.
 
 ### Task 6: Review, checks, dev, the owner's test
 

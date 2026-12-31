@@ -11,6 +11,8 @@ For everybody who plans or builds a feature.
 - **All 70 screens** (2026-12-28). Build from the pictures in `spec/design/`. The canvas behind the link in `spec/06-ui-screens.md` is private to the owner.
 - **First the whole backend, then the screens** (2026-12-31): D31. The order and where we are: [`plans/backend.md`](plans/backend.md).
 - **Own branch, then `dev`, then the owner's test, then `production`, in a public repository** (2026-12-31): D32.
+- **Small updates come in regularly, big ones only after the owner's yes** (2026-12-31): D33. The log: the issues on GitHub with the label `big-update`.
+- **The skills are part of every feature** (2026-12-31): D34.
 - **Where the real Enclave runs, updates, backups and monitoring:** `docs/private/2026-12-28-updates-and-server-design.md`. This file is only on the owner's PC, not in git. Approved are only the rows "from feature 1" in its section 8. The rest waits for the owner's yes. Its questions for the backend are in the table below. Bring it up again before the screens of feature 8, and before feature 18.
 - **Code folder and venv** (2026-12-31): decision D30.
 
@@ -40,7 +42,7 @@ These are not in `spec/11-open-questions.md`.
 - **15:** stars are encrypted in `02` but plain in `04`. "Keep history", "Sync now" and the recent list on the page "All files" have no route or column.
 - **16:** only the hash of a share link is stored, so "Copy link" later is impossible. Not defined: how long an unlocked share stays open, and what counts as a download.
 - **17:** the weekly full check downloads the whole pool. That can use up MEGA's download limit (see "Solve first" in feature 17 of `spec/07-build-plan.md`).
-- **18:** the backups leave out `secrets/`. Old backups keep keys that were deleted on purpose, because no rule says when a backup is deleted.
+- **18:** the backups leave out `secrets/`. Old backups keep keys that were deleted on purpose, because no rule says when a backup is deleted. The live Enclave must show open big updates and the end of repairs (D33) in `enclave status` and in its alerts. And GitHub stops weekly jobs in a public repository after 60 days without activity: then the log of D33 stands still, and nobody hears about it. The live phase needs an answer to that.
 
 ## Good to know
 

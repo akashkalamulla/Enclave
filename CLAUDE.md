@@ -5,7 +5,11 @@ Personal zero-knowledge cloud vault (FastAPI + React, Docker). Spec: docs/plan.m
 - **Before you plan or build a feature, read docs/handover.md.** It has what the spec does not say: what is decided since, what only the owner can decide, and the known gaps of each feature.
 - **Where we are:** docs/plans/backend.md has the order, the branch names and the rules of this round. The feature in work
   has its own step-by-step plan in docs/plans/ (the newest file with a date). Checked boxes are done.
-- The skills in .claude/skills/ are general advice from well-known books. The spec and the plan win over them.
+- **Skills are part of every feature (D34).** Load the skill with the Skill tool before the step that it belongs to, and
+  follow it. docs/spec/ and the owner's decisions win over a skill. Plan: software-design-philosophy, clean-architecture,
+  and what the table in D34 adds for this plan. Code: clean-code. Before the push: clean-code again, over the whole branch.
+  Gates: software-quality-playbook. The superpowers skills in D34 too, if the account has them.
+  Every plan and every note in docs/features/ has a part "Skills": each skill used, and one thing that it changed.
 
 ## Never break these
 - The server never sees plaintext, file names or unwrapped keys. All file and name encryption happens in web/src/crypto (Web Worker).
@@ -24,6 +28,9 @@ Personal zero-knowledge cloud vault (FastAPI + React, Docker). Spec: docs/plan.m
   Nothing outside the current feature.
 - Every change goes: own branch -> dev -> the owner tests it there -> production (D32). Only green checks go on.
   You may push your branch and dev. Push production only after the owner tested dev and said yes.
+- Updates of other people's programs (D33): all open small ones together on fix/updates-YYYY-MM-DD, before each new feature
+  and when a reminder arrives in the log. Big ones never without the owner's yes, also when they are green. The log is the
+  issues on GitHub with the label big-update. They stay open until production: never write "closes #6" in a commit.
 - This repository is public, with all its old versions. Keep these out of code, documents, commits and logs: secrets,
   email addresses, names of the owner's other projects, details of the owner's PC. Such notes go into docs/private/
   (git ignores it).

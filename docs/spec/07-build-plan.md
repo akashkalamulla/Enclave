@@ -242,5 +242,8 @@ The rules are in `docs/2026-12-28-main-pool-design.md`, sections 5 to 7. The fea
 - unit: …
 - integration / e2e: …
 
+## Skills
+- Each skill that was used (D34), and one thing that it changed
+
 ## Open questions or follow-ups
 ```
