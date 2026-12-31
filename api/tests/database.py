@@ -12,6 +12,7 @@ from enclave.config import read_secrets
 from enclave.db import make_engine
 
 NAME = "enclave_test"
+ALEMBIC = Path(__file__).parents[1] / "alembic.ini"
 
 
 def address(secret: str, *, host: str | None = None, port: int | None = None) -> SecretStr:
@@ -23,7 +24,7 @@ def address(secret: str, *, host: str | None = None, port: int | None = None) ->
 
 def migrations(connection: Connection) -> Config:
     """The settings of Alembic, so that it works through this connection."""
-    config = Config(Path(__file__).parents[1] / "alembic.ini")
+    config = Config(ALEMBIC)
     config.attributes["connection"] = connection
     return config
 

@@ -150,14 +150,14 @@ Why not return the 401 answer? The checks of feature 6 (`gate_checks`) are depen
 
 **Files:** `api/tests/try_it.py`
 
-- [ ] **Step 1:** `python tests/try_it.py 2` says in plain words what it does and what came out:
+- [x] **Step 1:** `python tests/try_it.py 2` says in plain words what it does and what came out:
   1. The server says it is healthy.
   2. Which migration the database has.
   3. The server's role tries `CREATE`, `ALTER` and `DROP`, and is refused each time.
   4. It makes a test owner, a second one is refused, and everything is undone. **Only in `enclave_test`, never in `enclave`.** So it still works when a real owner exists (feature 3).
   5. A server without its secret file does not start, and names the file.
   6. What to look at in `psql`.
-- [ ] **Step 2:** It works twice in a row and leaves nothing behind, also when `enclave` and `enclave_test` already have an owner. An unknown number lists what there is. It ends with 1 when a step came out wrong. Commit.
+- [x] **Step 2:** It works twice in a row and leaves nothing behind, also when `enclave` and `enclave_test` already have an owner. An unknown number lists what there is. It ends with 1 when a step came out wrong. Commit.
 
 ### Task 7: Review, checks, dev, the owner's test
 
