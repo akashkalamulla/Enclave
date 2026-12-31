@@ -136,10 +136,13 @@ Each line has its test in the task that is named.
 
 ### Task 6: Review, checks, dev, the owner's test
 
-- [ ] **Step 1:** `clean-code` as a review of the whole branch. Repair what it finds.
-- [ ] **Step 2:** Every command under "All checks" in `README.md` ends with 0.
-- [ ] **Step 3:** The note `docs/features/01-updates-and-skills.md`, with the part "Skills" and with what the log does not cover.
-- [ ] **Step 4:** Look through everything that goes out. Push the branch, green. Merge into `dev`, push, green.
-- [ ] **Step 5:** Look at the robot's open suggestions, and tell the owner which ones to close.
-- [ ] **Step 6:** The owner starts the job by hand, sees the issues and gets the email.
-- [ ] **Step 7:** After the owner's yes: exactly this commit to `production`.
+- [x] **Step 1:** `clean-code` as a review of the whole branch. Repair what it finds.
+- [x] **Step 2:** Every command under "All checks" in `README.md` ends with 0.
+- [x] **Step 3:** The note `docs/features/01-updates-and-skills.md`, with the part "Skills" and with what the log does not cover.
+
+The next steps come after the last commit. They have no box, because git and GitHub show them:
+
+- **Step 4:** Look through everything that goes out. Push the branch, green. Merge into `dev`, push, green.
+- **Step 5:** Look at the robot's open suggestions, and tell the owner which ones to close.
+- **Step 6:** The owner starts the job by hand, sees the issues and gets the email.
+- **Step 7:** After the owner's yes: exactly this commit to `production`.

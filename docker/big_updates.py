@@ -36,7 +36,7 @@ IMAGES = {  # name of the image: name in the list, name for the owner, which par
     "redis": ("redis", "Redis", "the short notes and the waiting jobs"),
     "node": ("nodejs", "Node", "the tools that build and test the page"),
 }
-# How many numbers of a version make a big step. 3.14 to 3.15 is one. For all others only the first number counts
+# How many numbers of a version count for a big step, like 3.14 to 3.15. For all others it is only the first
 BIG_STEP = {"python": 2}
 IMAGE_FILES = (
     "compose.yaml",
