@@ -51,5 +51,6 @@ These are not in `spec/11-open-questions.md`.
 - Without a secret file, Docker Compose only warns, and Docker makes an empty **folder** with that name. `docker/dev_secrets.py` repairs that. The server checks its secret files itself when it starts.
 - `httpx2` is the maintained continuation of `httpx`. The spec still says `httpx`.
 - A migration has the same limit of 30 seconds for one SQL command as the server (`api/src/enclave/db.py`). A later migration on a big table may need its own, longer limit.
+- An update of Redis goes only one way. 8.12 reads the data of 8.8, but as soon as 8.12 writes its base file anew, 8.8 no longer starts with it (tried on 2026-12-31). So feature 18 needs a backup before each update, also before a small one.
 - `create_app().openapi()` makes the list of all routes, although the server does not show it (tried).
 - This repository uses git's newer id type, SHA-256 (64 characters). GitHub has it since December 2026, still as a preview. A copy made with a plain `git init` has the old type, and the two can't be mixed: use `git clone`.
