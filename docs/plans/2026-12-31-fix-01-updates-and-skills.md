@@ -87,13 +87,13 @@ Each line has its test in the task that is named.
 - `look_up(program: Program, read_json: Callable[[str], Any], today: date) -> News`
 - `read_json(url: str) -> Any`: 20 seconds limit, 3 tries with growing breaks, then `NoAnswer`
 
-- [ ] **Step 1: Write the tests, and see them fail**
+- [x] **Step 1: Write the tests, and see them fail**
   - `our_programs`: all four images and every direct package, with "which part uses it". Two files with different versions of one program: the older one counts. A missing image is an error that names it.
   - `look_up`: PostgreSQL 18.7 to 19 is big. Python 3.14 to 3.15 is big, 3.14.11 to 3.14.12 is not. Redis 8.8 to 8.12 is not big, and its repairs end on 2027-01-29. A release with a date in the future does not count. A version before 1.0 becomes big only with 1.0. A package has no date for the end of repairs.
   - Nonsense, an empty list, and a list without our version: `NoAnswer`, with the name of the program.
   - `read_json`, against a small server inside the test: two errors and then an answer works. Three errors, a 404, a server that hangs, and an answer that is not JSON: `NoAnswer`.
-- [ ] **Step 2:** Write the code, and see them pass: `docker compose run --rm tools python -m unittest discover -s /docker`
-- [ ] **Step 3:** Commit.
+- [x] **Step 2:** Write the code, and see them pass: `docker compose run --rm tools python -m unittest discover -s /docker`
+- [x] **Step 3:** Commit.
 
 ### Task 3: Write the news into the log
 
