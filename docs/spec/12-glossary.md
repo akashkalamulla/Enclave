@@ -1,0 +1,65 @@
+# 12 · Glossary
+
+| Term | Meaning in Enclave |
+| --- | --- |
+| **AAD (associated data)** | Extra bytes authenticated (not encrypted) by AES-GCM. For chunks: file id ‖ chunk index ‖ is-last flag, so chunks can't be swapped, reordered or cut off |
+| **AES-256-GCM** | The authenticated cipher used for chunks, names, history and server-side envelope encryption |
+| **AES-KW** | AES key wrap, used to wrap file keys with the file-wrapping key |
+| **Account code** | A short id for a storage account: **G1, G2, G3…** (Google Drive), **M1…** (MEGA). In the UI a star means a primary account, and a dashed outline means a free account |
+| **Argon2id** | A memory-hard password hashing and key derivation function. Browser: passphrase → KEK (256 MiB, 3 passes). Server: owner password and recovery code hashes, share password verifiers |
+| **Audit log** | The append-only, hash-chained list of every security-relevant event (`audit_event`) |
+| **Chain verified** | `POST /audit/verify` recomputed every hash and found no break |
+| **Chunk** | 4 MiB of ciphertext (nonce + ciphertext + tag): the unit the browser encrypts and uploads |
+| **Crypto worker** | The dedicated Web Worker that holds every key and does all encryption; the only place keys exist |
+| **Crypto-shredding** | Destroying a file's wrapped key so any remaining ciphertext (e.g. in a provider's trash) can never be decrypted |
+| **Device approval** | Step 2 of sign-in: a new browser shows a 2-digit number, and the owner taps the same number among 3 on the trusted phone within 2 minutes |
+| **Download limit (MEGA)** | MEGA's transfer quota on free accounts; when hit, the account is marked "downloads paused" and reads use other pieces |
+| **`drive.file` scope** | A Google OAuth permission that only lets Enclave see files it created in that Drive |
+| **E2EE** | End-to-end encrypted: encrypted in the owner's browser and decrypted only in a browser holding the key |
+| **Envelope encryption** | Each secret gets its own random data key; data keys are wrapped by one master key held outside the database |
+| **Erasure coding (2-of-3)** | Making 3 pieces from a segment, chunk by chunk, so any 2 rebuild it (`zfec`), at 1.5× overhead |
+| **File key** | A random 256-bit key unique to each file, stored only wrapped |
+| **File-wrapping key** | Derived from the vault key with HKDF; wraps every file key |
+| **Folder rule / storage rule** | The choice where files live: the normal way, leave one side out, or one chosen primary account (with or without a backup). A folder or a single file can have its own; folders inside follow it unless they set their own |
+| **Gate (build)** | The test that must pass before the next build phase starts |
+| **Gate checks (sign-in)** | Checks before any credential is read: IP ban, lockout, country allowlist, Tor/VPN |
+| **HKDF** | A key derivation function used to derive purpose-specific working keys from the vault key |
+| **KEK (key-encryption key)** | Derived from the passphrase with Argon2id; unwraps the vault key |
+| **Label** | What an account is used for: *storage pool* or *primary account* (the column `role`) |
+| **Layout** | How a segment is cut into pieces. Layout 1 cuts every chunk into two halves and works out a third part (D29) |
+| **Lock everywhere** | A server broadcast that makes every open browser drop its keys at once |
+| **Main pool** | All connected cloud accounts together: the storage pool and the primary accounts |
+| **Manifest** | Per-file record: wrapped file key, encrypted name, chunk count, segment and piece info, chunk hashes |
+| **Mass-delete guard** | 50+ deletes within 10 minutes pauses deleting until a passkey confirm, and sends an alert |
+| **Move job / move task** | A move job is one change or one repair. It has one move task for each file (write → verify → switch → erase old) |
+| **Not answering** | An account that failed 3 times in about 20 minutes. Nothing is moved until the owner decides |
+| **Number matching** | See *device approval* |
+| **Owner** | The single user of an Enclave install |
+| **Part** | One piece or one full copy of a segment |
+| **Passkey** | A WebAuthn credential (Touch ID, Windows Hello, a phone or a security key) bound to the site; phishing-resistant |
+| **Passkey to open** | A folder setting that requires a fresh passkey to list, download or share anything inside, even when the vault is open |
+| **Piece** | One of the 3 erasure-coded parts of a segment, stored on one account under a random name. The table `piece` also holds full copies |
+| **Placement engine** | One function, `plan_places`, that decides every place: for uploads, moves, label changes, removals and repairs. It follows the choice, the labels, health, room, the safety rule and the order |
+| **Primary account** | An account that is kept apart, like the main or the office Drive. Used when the owner chooses it, or when the storage pool can't take a normal file |
+| **PWA** | Progressive web app; the phone app is Enclave installed to the Home Screen |
+| **Recovery codes** | 10 single-use sign-in codes for when the authenticator app or the phone isn't available |
+| **Recovery key / recovery kit** | A printable key that also wraps the vault key; unlocks the vault if the passphrase is forgotten. Different from recovery codes |
+| **Repair** | Making the missing parts again after an account closed. The owner starts it (D28) |
+| **S4** | MEGA's S3-compatible object storage, included with Pro plans; connected with bucket-scoped keys |
+| **Safety rule** | Losing any one account never loses a file, except a file whose backup the owner turned off. Every part of a segment goes to a different account, at most one to MEGA (D27) |
+| **Segment** | Up to 1 GiB (256 chunks); the unit that is erasure-coded into pieces |
+| **Server key (master key)** | The server-side key (in `secrets/` or a KMS) that wraps the data keys of cloud credentials and other server secrets. Never stored in the DB |
+| **Service worker** | The browser background script that decrypts streams and downloads (with a lent file key), receives push and caches the app shell |
+| **Share key** | A random key per share link, kept only in the URL `#` fragment; wraps the shared file key |
+| **Small repair** | One damaged piece is made again by itself, on the same account |
+| **Spool** | A capped area on the server's disk (5 GB at most) that holds encrypted segments until their pieces are uploaded and verified. Moves don't use it |
+| **Step-up** | A fresh passkey check (within 5 minutes) required for risky actions |
+| **Storage pool** | The accounts that fill by themselves with normal files |
+| **TOTP** | Time-based one-time password (RFC 6238): the 6-digit code from Microsoft or Google Authenticator; SHA-1, 30 s |
+| **Trusted device / trusted approver** | A device that has passed approval (trusted for 30 days); the phone app is the approver that receives approval requests |
+| **Tripwire (leaked-password)** | A correct password followed by a wrong code or a denied or expired approval: lock everywhere, sign out all, alert, force a new password |
+| **Vault** | The owner's encrypted collection of files and folders |
+| **Vault key** | A random 256-bit key created at setup; the root of all file and name encryption; stored only wrapped (by the KEK and by the recovery key) |
+| **Vault passphrase** | What the owner types in step 3; never sent to the server |
+| **View only** | A share option that serves segments for in-browser viewing but not whole-file download (doesn't stop screenshots) |
+| **Zero-knowledge** | The server and cloud providers never have the keys or plaintext needed to read files or names |

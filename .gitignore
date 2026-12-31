@@ -1,0 +1,18 @@
+# secrets and settings of this PC
+.env
+secrets/*
+!secrets/README.md
+.claude/settings.local.json
+.claude/worktrees/
+
+# made by tools
+node_modules/
+.venv/
+__pycache__/
+dist/
+.vitest/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+web/e2e-results/
+.superpowers/

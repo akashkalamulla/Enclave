@@ -1,0 +1,183 @@
+# 10 · Decision log
+
+Each entry records the choice, the alternatives considered and why. Don't change a decision without the owner's agreement. If one is revisited, add a new entry rather than editing the old one. When two entries disagree, the newer one counts.
+
+## D1 · Backend framework: FastAPI
+
+- **Context:** the API serves only the SPA, and its work is mostly waiting on the network:
+  - streaming encrypted pieces to and from several clouds at once
+  - long-lived connections (WebSocket device approval, live progress)
+  - strict input validation
+- **Decision:** **FastAPI** (ASGI, async end to end) with SQLAlchemy 2 async.
+
+| Option | Verdict | Why |
+| --- | --- | --- |
+| **FastAPI** | Chosen | Async-first on Starlette; streaming and WebSockets built in; strict Pydantic validation; generated OpenAPI (which feeds the TS client); security checks as reusable dependencies; the largest async Python ecosystem |
+| Litestar | Credible alternative | Async, msgspec serialization, CSRF and sessions built in; a smaller community and fewer examples. The design maps onto it almost one-to-one if needed later |
+| Django + DRF | Rejected | Its admin, templates, forms and session auth would go unused (React SPA; the server sees only ciphertext). Django's own docs say transactions don't yet work in async mode, and for non-ORM I/O (upstream HTTP fan-out, SSE, long-lived requests) the extra sync thread per request caps concurrency. That is Enclave's core workload. Auth (passkeys, TOTP, number matching, lockouts) would be custom anyway. To be fair, Django 6.0 has async ORM, cache, auth and sessions APIs, and for a full-stack site with an admin it's still quicker |
+| Django Ninja | Medium | FastAPI-style API but inherits Django's async limits |
+| Flask | Rejected | Sync (WSGI); no built-in validation or API docs |
+
+Raw speed doesn't decide this: for a personal vault the network to Google and MEGA is the bottleneck.
+
+## D2 · Database: PostgreSQL (not MySQL as in 9Drive)
+
+Real async transactions via asyncpg, row locks (needed for the audit chain head), JSONB, arrays and `ltree`/closure tables for the folder tree. Role separation keeps the audit table INSERT-only.
+
+## D3 · Background jobs: Taskiq with Redis
+
+Async-native workers in the same codebase and image as the API. arq would also work; Celery is sync-first and heavier. Redis also serves rate limits, lockouts and pub/sub.
+
+## D4 · Zero-knowledge, browser-side encryption
+
+9Drive's server sees plaintext. Enclave encrypts everything in the browser, so a stolen server or a curious cloud provider learns nothing about contents or names. The cost: no server-side search, previews or thumbnails, and the honest limit that a compromised server could serve malicious JS (`02-security-model.md` §12).
+
+## D5 · Frontend: React + Vite single-page app (no SSR)
+
+| Option | Verdict | Why |
+| --- | --- | --- |
+| **React + Vite SPA** | Chosen | The largest ecosystem for accessible components, passkeys and data fetching; static files behind Caddy; strict CSP is easy without hydration scripts; AI tools and tutorials know it best |
+| Next.js | Rejected | Its server features (RSC, SSR) can't see plaintext, so they go unused; adds a Node server to run and attack; inline hydration scripts fight a strict CSP; static export keeps the complexity without the benefit |
+| SvelteKit | Rejected | Smaller bundles but a smaller accessible-component ecosystem and less learning material |
+| Vue + Vite | Rejected | Smaller security and passkey ecosystem; a second style to learn |
+
+Current versions are **Vite 8** (Rolldown bundler, March 2026) and **React 19.3** (September 2026, adds Trusted Types support, which the CSP relies on).
+
+## D6 · Routing: TanStack Router
+
+In a pure SPA it type-checks every path, param and search param at compile time, so a link to a missing route fails the build. React Router v7's best type safety needs its framework (SSR) mode.
+
+## D7 · Components and styling: React Aria Components + Tailwind CSS v4 tokens
+
+React Aria gives the strictest accessibility patterns (keyboard, focus, screen readers) while letting us draw the custom glass style. Tailwind v4 compiles CSS at build time (no runtime style injection, so a strict CSP works), with design tokens as CSS variables.
+
+## D8 · API client: generated from OpenAPI (@hey-api/openapi-ts + TanStack Query plugin)
+
+No hand-written fetch code can drift from the server. CI fails if the committed client is stale.
+
+## D9 · Browser crypto architecture
+
+- One **dedicated Web Worker** holds every key, non-extractable where WebCrypto allows. The page talks to it only through `crypto/client.ts` (Comlink).
+- **The vault key is an HKDF base.** Three working keys (file-wrapping, names, history) are derived from it, so each key has one purpose.
+- **AES-256-GCM per 4 MiB chunk** with AAD = file id ‖ index ‖ **is-last**. The original backend plan bound only the file id and index; the is-last flag was added for truncation protection.
+- **The service worker borrows one file key** only while that file plays.
+- **Nothing persists.** A refresh means unlocking again.
+
+## D10 · Passphrase KDF: Argon2id (256 MiB, 3 passes) via hash-wasm
+
+WebCrypto has no Argon2. hash-wasm is maintained, while argon2-browser hasn't released since 2022. 256 MiB makes offline guessing expensive. Parameters are stored per vault so they can be tuned (timed on the owner's phone in feature 9).
+
+## D11 · Redundancy: 2-of-3 erasure coding (zfec) or 2 full copies
+
+- **3 pieces, any 2 rebuild:** 1.5× overhead, and survives one account loss. This is the vault default.
+- **2 full copies on different providers:** 2× overhead, simpler and fast to read. Used for "Important video".
+- **1 copy:** no protection, explicit opt-in only.
+- **Segments are up to 1 GiB,** so each piece is about 512 MiB, small enough for free accounts.
+- **Free accounts hold at most 1 piece per segment,** so losing every free account still loses nothing.
+
+## D12 · Providers: Google Drive and MEGA only (v1), behind one adapter
+
+- **Google Drive** with the `drive.file` scope (sees only files Enclave creates) and resumable uploads.
+- **MEGA** via a session (password discarded) or S4 keys for Pro accounts.
+- A local-disk fake adapter for development and tests.
+- More providers can be added later without touching upload or download code.
+
+## D13 · Cloud credentials: envelope encryption with the server key (not the vault key)
+
+Integrity checks, moves, quota sync and purges must run **while the owner is signed out**, so the server must be able to use the credentials. Each credential gets its own AES-256-GCM data key, wrapped by a master key in a root-only secret file (or KMS). This replaces 9Drive's single env-var key and allows rotation. The UI copy "locked with your vault key" is wrong and must change.
+
+## D14 · Sessions: HttpOnly cookies + CSRF, not bearer tokens
+
+`HttpOnly` `Secure` `SameSite=Strict` cookies, with the token stored server-side only as a hash, 12 h absolute, 30 min idle, and rotated on sign-in and step-up. Bearer tokens in `localStorage` are readable by any XSS (9Drive's own production notes suggest moving to secure cookies).
+
+## D15 · Factors: passkeys by default; password + TOTP together as fallback
+
+- **Passkeys** are phishing-resistant and count as two factors (device + biometric or PIN).
+- **The password is never enough alone.** TOTP is checked in the same request, and a correct password with a wrong code fires the tripwire.
+- **TOTP uses SHA-1, 6 digits, 30 s**, because every authenticator app supports these. That includes Microsoft and Google Authenticator.
+- **One set of 10 single-use recovery codes.**
+
+## D16 · New-device approval: Enclave's own number matching via the PWA
+
+Microsoft Authenticator's tap-to-approve only works for Microsoft accounts. Enclave pushes to its own installed web app, which shows 3 numbers and needs a passkey confirm. A deny or wrong number triggers a full lockdown.
+
+## D17 · Audit: hash-chained, INSERT-only, weekly signed head
+
+`hash = SHA-256(prev_hash ‖ canonical_json(event))`, written in the same transaction as the action. The DB role and a trigger block edits. A weekly Ed25519 signature of the head is emailed off-server, so even full server access can't quietly rewrite history.
+
+## D18 · Share links: the key in the URL fragment
+
+`/s/{token}#key=…`. Browsers never send the fragment to any server, so not even the owner's server can open shared files. A password adds a second secret. A server-side verifier counts wrong tries (5 locks the link).
+
+## D19 · Deletion: recycle bin + crypto-shredding
+
+Thirty days in the bin by default (7, 30 or 90). Purge destroys the wrapped file key **first**, then the pieces, then the provider's trash, so leftover copies are unreadable. A mass-delete guard trips at 50 deletes in 10 minutes.
+
+## D20 · Phone: installable web app (PWA), no native app
+
+The same code handles approvals, push alerts, lock everywhere and browsing. iOS Web Push requires adding the app to the Home Screen (16.4+). This avoids App Store work for a personal tool.
+
+## D21 · Repository: one monorepo (`api/` + `web/`)
+
+Each feature is a vertical slice touching both halves. One AI session and one Compose stack see everything.
+
+## D22 · Docker from feature 1
+
+Dev and prod run the same services; secrets are files in both. Nothing is installed on the host. Mailpit catches emails in dev. Tests run in containers against an `enclave_test` DB (no testcontainers).
+
+## D23 · Build order: 18 vertical-slice features in 4 gated phases, no dates
+
+The owner learns each piece of logic as it's built. A phase ends when its gate test passes, not on a date. Hardening rules apply from the feature that introduces them.
+
+## D24 · Single owner
+
+No teams or roles. Recipients get one file through a link; scripts get scoped API keys.
+
+## D25 · Visual design: 9Drive-style glassmorphism, dark first
+
+A dark navy page with teal, indigo and sky glows and frosted glass panels (`blur(25px) saturate(140%)`). The type is Inter, Space Grotesk and JetBrains Mono, and the accent is teal `#5eead4`. Blur is used only on large surfaces, with a solid fallback.
+
+## D26 · Main pool: one placement engine and two labels
+
+- **Context:** some accounts are for a purpose, like the main and the office Drive, and must not fill up with random pieces. Others exist only to give space. The first version of this spec treated all accounts the same.
+- **Decision (owner, 2026-12-28, "let's go with one engine"):** all accounts together are the **main pool**. Each one has a label: **storage pool** or **primary account**. A file is added in one of three ways: normal, leave one side out, or one chosen primary account. One function, `plan_places`, decides every place.
+
+| Option | Verdict | Why |
+| --- | --- | --- |
+| **One engine, two labels** | Chosen | The safety rule is written once. Cost: changing a label means checking every file on that account |
+| Two separate pools | Rejected | "The pool is full, use a primary account" needs extra code, and everything is built and tested twice |
+| A list of accounts saved on each file | Rejected | It forgets why the file is there, so it goes wrong when an account changes or closes |
+
+Full design: `docs/2026-12-28-main-pool-design.md`.
+
+## D27 · The safety rule for free accounts
+
+- **Context:** the owner uses free Google Drive and free MEGA accounts only. D11 allows at most 1 piece per segment on free accounts, so with only free accounts nothing could be saved.
+- **Decision (owner, 2026-12-28):** every piece or copy of a segment goes to a **different account, and at most one of them to MEGA**. Losing any one account never loses a file. The only exception is a file whose backup the owner turned off, after the screen said what that means.
+- **2 full copies** are one on Google and one on MEGA. One exception: "leave out the storage pool" may use two Google accounts, because the owner's primary accounts are both Google. The window says what that means.
+- **1 copy** exists only on a chosen primary account with its backup turned off.
+- **This replaces** the last line of D11, and its lines about 2 copies and 1 copy. The rest of D11 stays.
+- **Accepted risk:** if Google closed all accounts together, files kept as 3 pieces would be lost, because at least 2 of the 3 pieces are on Google.
+
+## D28 · The owner starts the repair
+
+- **Context:** Enclave can't tell a closed account from one that only needs a new sign-in.
+- **Decision (owner, 2026-12-28, "I start it"):** when an account stops answering, Enclave sends an alert, reminds the owner every day and moves nothing. Files still open from their other parts. The owner tests, reconnects, or says "This account is gone" and starts the repair with the passkey.
+- **Rejected:** a repair that starts by itself. It could move many GB because of a short problem, and use accounts the owner wants to keep apart.
+- **Accepted risk:** until the repair ends, one more closed account can lose files. The window and the daily reminder say so.
+- A single damaged piece on an account that works is still made again by itself, on the same account.
+
+## D29 · Piece layout: chunk by chunk
+
+- **Context:** the first version of this spec split a whole segment of up to 1 GiB. Playing the middle of a video would mean rebuilding all of it, on a server with 2 GB of memory.
+- **Decision (2026-12-28):** each encrypted 4 MiB chunk is cut into two halves of 2 MiB, and zfec works out a third part from them. Piece 1 is all the first halves, piece 2 all the second halves, piece 3 all the third parts. Any chunk can be read with one small range from two pieces.
+- **Cost:** the layout can't be changed later without moving every file. So it has a number (`segment.layout = 1`), and fixed test examples come before the first real upload.
+- Reads use Google first and MEGA only when it is needed, because MEGA limits downloads.
+
+## D30 · The code folder, and a Python venv on the PC
+
+- **Context:** until now the rule was that nothing is installed on the PC, not even for the editor. The folder `C:\Enclave` was only an example for the real Enclave.
+- **Decision (2026-12-31, by the owner):** the code lives in `C:\Enclave`. A Python venv in `api/.venv` is allowed. It helps the editor (names, types, hints) and runs the small scripts of the skills in `.claude/skills/`.
+- **What stays:** the app and all tests run only in Docker. If the venv and Docker disagree, Docker is right.
+- **Cost:** after a change of the Python packages there is one more command: `uv sync --project api --frozen`.
+- The real Enclave with the owner's files gets a folder of its own later, for example `C:\Enclave-Live`.
