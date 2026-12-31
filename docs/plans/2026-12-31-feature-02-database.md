@@ -104,8 +104,8 @@ If somebody breaks into the server later, they can't delete a table or change th
 
 **Produces:** `read_secrets(*names: str, folder: Path = Path("/run/secrets")) -> dict[str, SecretStr]` (raises `SettingsError` with the names of all missing files), and `Settings.db_app_url: SecretStr`
 
-- [ ] **Step 1: Tests first.** A good file, with and without a line break at the end. Missing, a folder, empty: `SettingsError` with `secrets/db_app_url` in its text. Two missing files: both names. An address that is not one: the name of the file, and nothing of its content, also not in the traceback. An environment variable `DB_APP_URL` changes nothing.
-- [ ] **Step 2:** Write the code, see them pass, commit.
+- [x] **Step 1: Tests first.** A good file, with and without a line break at the end. Missing, a folder, empty: `SettingsError` with `secrets/db_app_url` in its text. Two missing files: both names. An address that is not one: the name of the file, and nothing of its content, also not in the traceback. An environment variable `DB_APP_URL` changes nothing.
+- [x] **Step 2:** Write the code, see them pass, commit.
 
 ### Task 3: Connect, and save before the answer
 
