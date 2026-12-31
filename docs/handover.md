@@ -12,6 +12,7 @@ For everybody who plans or builds a feature.
 - **First the whole backend, then the screens** (2026-12-31): D31. The order and where we are: [`plans/backend.md`](plans/backend.md).
 - **Own branch, then `dev`, then the owner's test, then `production`, in a public repository** (2026-12-31): D32.
 - **Small updates come in regularly, big ones only after the owner's yes** (2026-12-31): D33. The log: the issues on GitHub with the label `big-update`.
+  **One exception:** feature 2 comes first. The open small updates come right after it, **and before 2027-01-29**, because then the repairs for Redis 8.8 end. Delete this line when they are in `production`.
 - **The skills are part of every feature** (2026-12-31): D34.
 - **Where the real Enclave runs, updates, backups and monitoring:** `docs/private/2026-12-28-updates-and-server-design.md`. This file is only on the owner's PC, not in git. Approved are only the rows "from feature 1" in its section 8. The rest waits for the owner's yes. Its questions for the backend are in the table below. Bring it up again before the screens of feature 8, and before feature 18.
 - **Code folder and venv** (2026-12-31): decision D30.
