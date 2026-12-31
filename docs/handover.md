@@ -12,6 +12,7 @@ For everybody who plans or builds a feature.
 - **First the whole backend, then the screens** (2026-12-31): D31. The order and where we are: [`plans/backend.md`](plans/backend.md).
 - **Own branch, then `dev`, then the owner's test, then `production`, in a public repository** (2026-12-31): D32.
 - **Small updates come in regularly, big ones only after the owner's yes** (2026-12-31): D33. The log: the issues on GitHub with the label `big-update`.
+  **One exception:** feature 2 comes first. The open small updates come right after it, **and before 2027-01-29**, because then the repairs for Redis 8.8 end. Delete this line when they are in `production`.
 - **The skills are part of every feature** (2026-12-31): D34.
 - **Where the real Enclave runs, updates, backups and monitoring:** `docs/private/2026-12-28-updates-and-server-design.md`. This file is only on the owner's PC, not in git. Approved are only the rows "from feature 1" in its section 8. The rest waits for the owner's yes. Its questions for the backend are in the table below. Bring it up again before the screens of feature 8, and before feature 18.
 - **Code folder and venv** (2026-12-31): decision D30.
@@ -31,6 +32,7 @@ For everybody who plans or builds a feature.
 
 These are not in `spec/11-open-questions.md`.
 
+- **3:** for wrong input, the list of all routes (`api/openapi.json`) shows FastAPI's own shape of the 422 answer, and not ours (`ErrorBody` in `api/src/enclave/errors.py`). Feature 3 has the first routes with input. Without a repair, the page's client is made from a wrong list.
 - **3 and 16:** the page for the receiver of a share must show the file name before the password, but the API gives it only after the unlock.
 - **8:** a session cookie can't be set over a WebSocket. It needs an HTTP route "complete sign-in" and a token for the time before the session. A bug inside a WebSocket gets no code like `E-7Q4K` yet, because `AnswerMiddleware` handles only HTTP.
 - **8, the screens:** ESLint refuses `caches`, so the service worker needs an exception.
@@ -47,7 +49,7 @@ These are not in `spec/11-open-questions.md`.
 ## Good to know
 
 - `zfec` (feature 12) has no ready package for Python 3.14, but it builds and works with `gcc` and `libc6-dev` (tried on 2026-12-31). So it needs a build stage in `api/Dockerfile`.
-- Without a secret file, Docker Compose only warns, and Docker makes an empty **folder** with that name. `docker/dev_secrets.py` repairs that. The server must check its secret files itself when it starts (feature 2).
+- Without a secret file, Docker Compose only warns, and Docker makes an empty **folder** with that name. `docker/dev_secrets.py` repairs that. The server checks its secret files itself when it starts.
 - `httpx2` is the maintained continuation of `httpx`. The spec still says `httpx`.
 - `create_app().openapi()` makes the list of all routes, although the server does not show it (tried).
 - This repository uses git's newer id type, SHA-256 (64 characters). GitHub has it since December 2026, still as a preview. A copy made with a plain `git init` has the old type, and the two can't be mixed: use `git clone`.

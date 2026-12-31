@@ -12,6 +12,7 @@ What a feature needs is in [`07-build-plan.md`](../spec/07-build-plan.md): its l
 4. **A test browser plays the page.** It signs in, makes keys, and encrypts names and chunks. It lives in `api/tests/`, because `api/src/` must never be able to decrypt a file or a name. Save its fixed examples (key, input, result) as files: the real page must pass the same ones in round 2.
 5. **One command to try a feature:** `docker compose exec api python tests/try_it.py 3` for feature 3. It plays the test browser against the running server and says every step in plain words. It works as often as the owner likes, and it ends with what they can look at themselves, for example the test mailbox or a row in the database. Where the spec wants the owner's phone or a real account, it asks for it. Feature 2 makes the first version.
 6. **Only test accounts and test files,** never the owner's real Google or MEGA accounts.
+7. **A "no" that must stay in the database: `raise Refused(401, "wrong_sign_in")`** (from `enclave.errors`). What the request wrote is saved first, then the answer goes out. It works in a route and in a check before the route. **Features 3, 4 and 6 need it:** a refused sign-in must leave its `login_attempt`, its audit event and its alert. Every other error, also `HTTPException`, undoes everything that the request wrote. That is right for a real failure, but it would lose the trace of a refused sign-in. For every refused sign-in, write a test that looks for the row. Examples are in `api/tests/integration/test_db.py`.
 
 ## The order
 
@@ -21,7 +22,7 @@ Each box is one branch from the newest `dev`, with its own plan and its own test
 
 - [x] **1 · Docker stack and first page** · `feature/01-docker-stack`
   The owner looked at the page and is fine with it. [Its plan](2026-12-31-feature-01-docker-stack.md).
-- [ ] **2 · Database** · `backend/02-database`
+- [x] **2 · Database** · `backend/02-database`
   Done when a migration makes the table `owner`, the server's own role can't change a table, and the server does not start without a secret file and names the missing one.
 - [ ] **3 · Password and code** · `backend/03-password-and-code`
   Done when the command signs in with the password and a code from the owner's real authenticator app, and refuses a wrong code, a used code and the password alone.

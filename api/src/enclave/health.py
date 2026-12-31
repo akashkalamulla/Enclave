@@ -30,15 +30,23 @@ async def run_checks(checks: Sequence[Check], seconds: float = 2.0) -> list[bool
 
     async def ask(check: Check) -> bool:
         try:
-            async with asyncio.timeout(seconds):
-                return await check()
+            return await check()
         except Exception:
             return False
 
-    return list(await asyncio.gather(*(ask(check) for check in checks)))
+    if not checks:
+        return []
+    tasks = [asyncio.create_task(ask(check)) for check in checks]
+    try:
+        done, _ = await asyncio.wait(tasks, timeout=seconds)
+        return [task in done and task.result() for task in tasks]
+    finally:
+        # Told to stop, but not waited for: a connection that hangs also takes its time to close
+        for task in tasks:
+            task.cancel()
 
 
-@router.get("/healthz")
+@router.get("/healthz", responses={503: {"model": HealthBody, "description": "Not healthy"}})
 async def healthz(request: Request, response: Response) -> HealthBody:
     word = overall(await run_checks(request.app.state.health_checks))
     if word != "ok":

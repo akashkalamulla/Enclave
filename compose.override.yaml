@@ -6,9 +6,22 @@ services:
     environment:
       ENCLAVE_ENV: dev
       ENCLAVE_VERSION: dev
+    secrets:
+      # Only here: the tests make tables. The real build never gives it to the server
+      - db_migrate_url
     volumes:
       - ./api/src:/app/src
       - ./api/tests:/app/tests
+      # So that a test can compare it, and a command can write it
+      - ./api/openapi.json:/app/openapi.json
+      - ./api/alembic:/app/alembic
+
+  migrate:
+    build:
+      target: dev
+    volumes:
+      - ./api/src:/app/src
+      - ./api/alembic:/app/alembic
 
   web:
     build:
@@ -35,6 +48,10 @@ services:
   postgres:
     ports:
       - "127.0.0.1:${ENCLAVE_DB_PORT:-5434}:5432"
+
+  db-roles:
+    environment:
+      ENCLAVE_TEST_DB: "yes"
 
   redis:
     ports:

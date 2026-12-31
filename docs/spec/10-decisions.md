@@ -242,3 +242,14 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
 
 - **If the account has the superpowers skills,** these are part of the rule too: `writing-plans`, `test-driven-development`, `executing-plans`, `systematic-debugging`, `verification-before-completion`.
 - **So that the owner can see it:** every feature plan and every note in `docs/features/` has a part "Skills". It names each skill that was used, and one thing that it changed.
+
+## D35 · Database roles at every start, and the table `owner` grows with its features
+
+- **Context:** the spec made the two roles and the test database with an init script of PostgreSQL. Such a script runs only once, when the database is empty. If it breaks in the middle, it never runs again. A new password never arrives, and a restored backup has no roles. The spec also gave the table `owner` all its columns at once. Some of them belong to vault keys that still have open questions.
+- **Decision (owner, 2026-12-31):**
+  1. **The helper `db-roles`** (`docker/db-roles.sh`) makes the roles `enclave_app` and `enclave_migrate` at every start, and in the building copy also the database `enclave_test`. It takes the passwords from `secrets/db_app_url` and `secrets/db_migrate_url`. `docker/dev_secrets.py` makes both files, nobody writes them by hand.
+  2. **The table `owner` starts with five columns:** `id`, `created_at`, `email`, `password_hash` and `must_change_password`. The columns for the authenticator code come with feature 3, those for the vault keys with feature 9. The full list in `04-backend.md` stays the goal.
+- **So the start has an order:** PostgreSQL, then `db-roles`, then `migrate` (it runs `alembic upgrade head`), then the server. If one of them fails, the server does not start.
+- **The rights stay strict.** Only `db-roles` and `migrate` get the key that changes tables. While building, `api` gets it too, because the tests need it. `docker/check_compose.py` checks this. Every migration that makes a table also says what `enclave_app` may do with its rows.
+- **Cost:** every start takes a few seconds more. A new password for a role needs a stop first, because Docker on Windows holds on to a deleted file while a container uses it.
+- **This replaces** the init script (`docker/postgres-init/`) in feature 2 of `07-build-plan.md` and in `08-dev-environment.md`.

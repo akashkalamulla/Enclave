@@ -7,7 +7,6 @@ import pytest
 import structlog
 from helpers import SETTINGS, get
 
-from enclave.config import Settings
 from enclave.logs import configure_logging
 from enclave.main import create_app
 
@@ -66,7 +65,7 @@ def test_messages_of_the_web_server_go_through_the_same_pipe(capsys: pytest.Capt
 
 @pytest.mark.parametrize(("env", "shown"), [("dev", True), ("prod", False)])
 def test_only_dev_shows_the_whole_error(env: str, shown: bool, capsys: pytest.CaptureFixture[str]) -> None:
-    configure_logging(Settings.model_validate({"enclave_env": env, "enclave_version": "0.1.0"}))
+    configure_logging(SETTINGS.model_copy(update={"enclave_env": env}))
     try:
         raise ValueError("test text")
     except ValueError:
@@ -77,7 +76,7 @@ def test_only_dev_shows_the_whole_error(env: str, shown: bool, capsys: pytest.Ca
 
 
 async def test_a_good_health_check_is_quiet(capsys: pytest.CaptureFixture[str]) -> None:
-    await get(create_app(SETTINGS), "/api/v1/healthz")
+    await get(create_app(SETTINGS, checks=[]), "/api/v1/healthz")
     assert capsys.readouterr().out == ""
 
 

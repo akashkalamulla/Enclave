@@ -37,10 +37,10 @@ The order follows dependencies: storage needs sign-in and keys first, and sharin
 
 ### Feature 2 · Database and migrations
 
-- **Backend:** async SQLAlchemy engine and session dependency; Alembic; `pydantic-settings` reading secret files; the **`owner`** table; separate `enclave_app` and `enclave_migrate` roles; `enclave_test` DB via an init script.
+- **Backend:** async SQLAlchemy engine and session dependency; Alembic; `pydantic-settings` reading secret files; the **`owner`** table with its first five columns (the others come with the feature that uses them); separate `enclave_app` and `enclave_migrate` roles and the `enclave_test` DB, made by the helper `db-roles` at every start (D35); the helper `migrate` runs the migrations before the server starts.
 - **Frontend:** `npm run gen:api` wired to `openapi.json`; MSW and the first component test.
 - **Logic to learn:** async sessions and transactions; how a migration is generated and applied.
-- **Done when:** `alembic upgrade head` creates the table and the first test passes in the container.
+- **Done when:** `docker compose up` creates the table (its helper runs `alembic upgrade head`) and the first test passes in the container.
 
 ### Feature 3 · Password and authenticator-code sign-in
 

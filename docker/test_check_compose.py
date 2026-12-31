@@ -7,8 +7,18 @@ from check_compose import problems
 GOOD: dict[str, Any] = {
     "name": "enclave-dev",
     "services": {
-        "api": {"build": {"context": "."}, "environment": {"ENCLAVE_ENV": "dev"}},
+        "api": {
+            "build": {"context": "."},
+            "environment": {"ENCLAVE_ENV": "dev"},
+            "secrets": [{"source": "db_app_url", "target": "/run/secrets/db_app_url"}],
+        },
+        "db-roles": {
+            "image": "postgres:18.7@sha256:" + "a" * 64,
+            "secrets": [{"source": name} for name in ("postgres_password", "db_app_url", "db_migrate_url")],
+        },
+        "migrate": {"build": {"context": "."}, "secrets": [{"source": "db_migrate_url"}]},
         "postgres": {
+            "secrets": [{"source": "postgres_password"}],
             "image": "postgres:18.7@sha256:" + "a" * 64,
             "environment": {"POSTGRES_PASSWORD_FILE": "/run/secrets/postgres_password"},
             "ports": [{"host_ip": "127.0.0.1", "target": 5432, "published": "5434"}],
@@ -18,8 +28,8 @@ GOOD: dict[str, Any] = {
 
 
 class Problems(unittest.TestCase):
-    def only_problem(self, change: dict[str, Any], service: str | None = None) -> str:
-        config = copy.deepcopy(GOOD)
+    def only_problem(self, change: dict[str, Any], service: str | None = None, name: str = "enclave-dev") -> str:
+        config = copy.deepcopy(GOOD) | {"name": name}
         (config["services"][service] if service else config).update(change)
         found = problems(config)
         self.assertEqual(len(found), 1, found)
@@ -44,6 +54,29 @@ class Problems(unittest.TestCase):
             text = self.only_problem({"environment": {name: "geheim"}}, "api")
             self.assertIn(f"api: {name}", text)
             self.assertNotIn("geheim", text)
+
+    def test_the_admin_password_is_only_for_the_database_and_its_helper(self) -> None:
+        for project in ("enclave-dev", "enclave-check"):
+            text = self.only_problem({"secrets": [{"source": "postgres_password"}]}, "api", project)
+            self.assertIn("api: it gets the secret postgres_password", text)
+
+    def test_the_real_build_never_gives_the_server_the_key_that_changes_tables(self) -> None:
+        change = {"secrets": [{"source": "db_app_url"}, {"source": "db_migrate_url"}]}
+        text = self.only_problem(change, "api", "enclave-check")
+        self.assertIn("api: it gets the secret db_migrate_url", text)
+
+    def test_while_building_the_tests_in_api_need_that_key(self) -> None:
+        config = copy.deepcopy(GOOD)
+        config["services"]["api"]["secrets"].append({"source": "db_migrate_url"})
+        self.assertEqual(problems(config), [])
+
+    def test_a_secret_under_another_name_is_still_the_same_secret(self) -> None:
+        secret = {"source": "postgres_password", "target": "/run/secrets/something"}
+        self.assertIn("postgres_password", self.only_problem({"secrets": [secret]}, "api"))
+
+    def test_the_real_build_has_no_test_database(self) -> None:
+        change = {"environment": {"ENCLAVE_TEST_DB": "yes"}}
+        self.assertIn("db-roles: ENCLAVE_TEST_DB", self.only_problem(change, "db-roles", "enclave-check"))
 
 
 if __name__ == "__main__":

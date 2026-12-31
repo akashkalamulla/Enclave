@@ -122,7 +122,7 @@ async def test_the_place_is_the_last_function_inside_enclave(
         raise ValueError("holiday.jpg")
 
     monkeypatch.setattr(health, "overall", broken)
-    await get(create_app(SETTINGS), "/api/v1/healthz")
+    await get(create_app(SETTINGS, checks=[]), "/api/v1/healthz")
     bug = log_lines(capsys)["request_failed"]
     assert bug["place"] == "enclave.health:healthz"
     source, first = inspect.getsourcelines(health.healthz)

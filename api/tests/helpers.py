@@ -2,10 +2,16 @@
 
 import httpx2
 from fastapi import FastAPI
+from pydantic import SecretStr
 
 from enclave.config import Settings
 
-SETTINGS = Settings(enclave_env="prod", enclave_version="0.1.0")
+# Nobody answers at this address. Tests that need the database are in tests/integration
+SETTINGS = Settings(
+    enclave_env="prod",
+    enclave_version="0.1.0",
+    db_app_url=SecretStr("postgresql+asyncpg://nobody:nothing@127.0.0.1:1/enclave_test"),
+)
 
 
 def _client(app: FastAPI) -> httpx2.AsyncClient:

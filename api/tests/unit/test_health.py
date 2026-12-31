@@ -25,6 +25,15 @@ async def never() -> bool:
     return True
 
 
+async def does_not_let_go() -> bool:
+    try:
+        await asyncio.sleep(60)
+    finally:
+        # Like a connection to a database that hangs: also closing it takes time
+        await asyncio.sleep(60)
+    return True
+
+
 @pytest.mark.parametrize(
     ("results", "word"),
     [([], "ok"), ([True, True], "ok"), ([True, False], "not ok"), ([False, True], "not ok")],
@@ -48,7 +57,7 @@ async def test_everything_is_fine() -> None:
     assert (answer.status_code, answer.json()) == (200, {"status": "ok", "version": "0.1.0"})
 
 
-@pytest.mark.parametrize("bad", [no, breaks, never])
+@pytest.mark.parametrize("bad", [no, breaks, never, does_not_let_go])
 async def test_one_bad_part_and_no_word_about_which(bad: Check) -> None:
     start = time.monotonic()
     answer = await get(create_app(SETTINGS, checks=[yes, bad]), "/api/v1/healthz")

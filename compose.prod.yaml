@@ -18,6 +18,14 @@ services:
     tmpfs:
       - /tmp
 
+  migrate:
+    <<: *strict
+    build:
+      target: prod
+
+  db-roles:
+    <<: *strict
+
   caddy:
     <<: *strict
     build:
