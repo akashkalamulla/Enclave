@@ -2,13 +2,10 @@ import asyncio
 import time
 
 import pytest
-from helpers import get
+from helpers import SETTINGS, get
 
-from enclave.config import Settings
 from enclave.health import Check, overall, run_checks
 from enclave.main import create_app
-
-SETTINGS = Settings(enclave_env="prod", enclave_version="0.1.0")
 
 
 async def yes() -> bool:

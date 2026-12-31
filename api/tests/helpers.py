@@ -3,6 +3,10 @@
 import httpx2
 from fastapi import FastAPI
 
+from enclave.config import Settings
+
+SETTINGS = Settings(enclave_env="prod", enclave_version="0.1.0")
+
 
 def _client(app: FastAPI) -> httpx2.AsyncClient:
     return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://enclave.test")

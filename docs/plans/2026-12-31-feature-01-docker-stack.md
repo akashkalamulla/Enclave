@@ -338,7 +338,7 @@ class AnswerMiddleware:
 
 Every answer has the headers `X-Enclave-Version` and `Cache-Control: no-store`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # test_errors.py
@@ -398,8 +398,8 @@ async def test_a_good_health_check_is_quiet(capsys: pytest.CaptureFixture[str]) 
     assert capsys.readouterr().out == ""
 ```
 
-- [ ] **Step 2: See them fail.** Run: `docker compose run --rm api pytest -q`. Expected: `No module named 'enclave.errors'`.
-- [ ] **Step 3: Implement**
+- [x] **Step 2: See them fail.** Run: `docker compose run --rm api pytest -q`. Expected: `No module named 'enclave.errors'`.
+- [x] **Step 3: Implement**
   - The code of a bug comes from its type and its place, not from its text or line. So the same bug keeps its code in the next version:
 
 ```python
@@ -413,8 +413,8 @@ ref = "E-" + "".join(ALPHABET[(number >> shift) & 31] for shift in (15, 10, 5, 0
   - One line `request` for each request: a random `request` id, `method`, `route`, `status`, `ms`. The route is the pattern in `scope["route"].path`, never the real address. For a route from a router it has no `/api/v1` in front (FastAPI since 0.137). Without a route it is `null`. A health check that is ok writes no line
   - The guest list: a field that is not in `SAFE_FIELDS` is dropped, and its name goes into `hidden`, sorted. An own event must look like `piece_stored` (`^[a-z][a-z0-9_]*$`), or it becomes `hidden_text`. A message of another library becomes `library_message` with the library's name in `place`. Only `uvicorn.error` keeps its text, and it goes through the same pipe
   - `prod`: one JSON object for each line, no traceback. `dev`: coloured lines, and the full traceback of a bug, because there is only test data
-- [ ] **Step 4: See them pass.** Run: `docker compose run --rm api pytest -q`, `ruff check .`, `ruff format --check .`, `mypy`. Expected: all green.
-- [ ] **Step 5: Commit:** `Give every error a code and keep names out of the log`
+- [x] **Step 4: See them pass.** Run: `docker compose run --rm api pytest -q`, `ruff check .`, `ruff format --check .`, `mypy`. Expected: all green.
+- [x] **Step 5: Commit:** `Give every error a code and keep names out of the log`
 
 ---
 
