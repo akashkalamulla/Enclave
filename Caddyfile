@@ -1,0 +1,62 @@
+# The strict web server of the real build. It shows the page and passes /api on to the server.
+# Plain HTTP on purpose: on the owner's PC, Tailscale does the HTTPS later.
+{
+	admin off
+	persist_config off
+	auto_https off
+	# An error line would hold the whole address of the request, and that can hold a token
+	log {
+		format filter {
+			request delete
+			wrap json
+		}
+	}
+}
+
+(strict) {
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'"
+		Strict-Transport-Security "max-age=31536000"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), publickey-credentials-get=(self), publickey-credentials-create=(self)"
+		-Server
+	}
+}
+
+http://{$ENCLAVE_HOST:localhost}:8080 {
+	root /srv
+	import strict
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	# The name of each of these files changes with its content, so a browser may keep them
+	handle /assets/* {
+		@exists file
+		header @exists Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Every other address is a page of the app
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	handle_errors {
+		import strict
+		header Cache-Control "no-store"
+		respond "" {err.status_code}
+	}
+}
+
+# Any other name. So a web page that you visit can't point its own name at your PC and talk to Enclave.
+http://:8080 {
+	import strict
+	respond 421
+}

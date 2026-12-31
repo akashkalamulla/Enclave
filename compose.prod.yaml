@@ -1,0 +1,61 @@
+# The real, strict build, under test. Run it with:
+#   docker compose -f compose.yaml -f compose.prod.yaml up --build -d --wait
+# It has its own name and its own data, so it stays apart from the building copy.
+name: enclave-check
+
+x-strict: &strict
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  api:
+    <<: *strict
+    build:
+      target: prod
+      args:
+        ENCLAVE_VERSION: ${ENCLAVE_VERSION:-check}
+    tmpfs:
+      - /tmp
+
+  caddy:
+    <<: *strict
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      target: prod
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      ENCLAVE_HOST: ${ENCLAVE_HOST:-localhost}
+    ports:
+      - "127.0.0.1:${ENCLAVE_CHECK_PORT:-8090}:8080"
+    tmpfs:
+      - /tmp
+      # Caddy runs as user 1000, and these folders belong to root in its image
+      - /config:uid=1000,gid=1000,mode=0700
+      - /data:uid=1000,gid=1000,mode=0700
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null --header \"Host: $$ENCLAVE_HOST\" http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
+  # The robot browser. Never started by `up`, only by `run --rm --build e2e`.
+  e2e:
+    profiles: [e2e]
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      target: e2e
+    # It shares the network of Caddy, so it opens http://localhost:8080
+    network_mode: "service:caddy"
+    depends_on:
+      caddy:
+        condition: service_healthy
+    init: true
+    volumes:
+      - ./web/e2e-results:/app/e2e-results

@@ -63,6 +63,21 @@ docker compose run --rm tools python -m unittest discover -s /docker
 docker compose --profile "*" config --format json | docker compose run --rm -T tools python /docker/check_compose.py
 ```
 
+## The real build
+
+The same code, small and strict: behind the web server Caddy, without tools and without admin rights. A robot browser tests it. It has its own name (`enclave-check`) and its own test data, so it can run next to the building copy.
+
+```powershell
+docker compose -f compose.yaml -f compose.prod.yaml up --build -d --wait
+docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e
+```
+
+Look at it yourself at `http://localhost:8090`. The robot's pictures are in `web/e2e-results/`. When you are done, this removes it with its test data, and nothing else:
+
+```powershell
+docker compose -f compose.yaml -f compose.prod.yaml down -v
+```
+
 ## Python on this PC
 
 The app and its tests run in Docker. The venv in `api/.venv` is only for your editor (names, types, hints) and for the small scripts of the skills. Make it, or bring it up to date after a change of the packages:
@@ -78,3 +93,4 @@ uv sync --project api --frozen
 | `failed to connect to the docker API` | Start Docker Desktop and wait until it is ready |
 | `port is already allocated` or `ports are not available` | Copy `.env.example` to `.env`, change that number, start again |
 | `secret file ... does not exist` | `docker compose down`, then step 1 of "First start", then start again |
+| `superuser password is not specified`, but the file is in `secrets/` | An old container still holds the time when the file was missing. `docker compose down`, then start again |

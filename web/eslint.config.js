@@ -39,6 +39,8 @@ export default defineConfig(
     files: ['src/**/*.test.{ts,tsx}', 'e2e/**'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
+  // The robot looks into these places to prove that they are empty
+  { files: ['e2e/**'], rules: { 'no-restricted-globals': 'off' } },
   // This file itself: plain JavaScript without types
   { files: ['**/*.js'], extends: [tseslint.configs.disableTypeChecked] },
 );

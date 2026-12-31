@@ -670,7 +670,7 @@ Headers on every answer: `Strict-Transport-Security: max-age=31536000`, `Cross-O
 default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'
 ```
 
-- [ ] **Step 1: Write the failing test `web/e2e/shell.spec.ts`**
+- [x] **Step 1: Write the failing test `web/e2e/shell.spec.ts`**
 
 ```ts
 test('the page works under the strict rules', async ({ page, baseURL }) => {
@@ -715,14 +715,14 @@ test('the web server answers as decided', async ({ request }) => {
 });
 ```
 
-- [ ] **Step 2: See it fail.** Run: `docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e`. Expected: there is no `compose.prod.yaml` yet.
-- [ ] **Step 3: Implement the tables above.** If axe can't run under the strict CSP, only the test "everybody can use it" may use `bypassCSP`.
-- [ ] **Step 4: See it pass**
+- [x] **Step 2: See it fail.** Run: `docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e`. Expected: there is no `compose.prod.yaml` yet.
+- [x] **Step 3: Implement the tables above.** If axe can't run under the strict CSP, only the test "everybody can use it" may use `bypassCSP`.
+- [x] **Step 4: See it pass**
 
   Run: `docker compose -f compose.yaml -f compose.prod.yaml up --build -d --wait`, then `docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e`
   Expected: 3 passed.
 
-- [ ] **Step 5: Check the rest**
+- [x] **Step 5: Check the rest**
 
 | Do | Expected |
 | --- | --- |
@@ -732,7 +732,7 @@ test('the web server answers as decided', async ({ request }) => {
 | Compare `SideMenu.png` and `TopBar.png` in `web/e2e-results/` with the same names in `docs/spec/design/` | same look |
 | `docker compose -f compose.yaml -f compose.prod.yaml down -v`, then `docker volume ls` | only the volumes of `enclave-check` are gone. Those of `enclave-dev` and of the other projects are still there |
 
-- [ ] **Step 6: Commit:** `Build the real version and test it under the strict page rules`
+- [x] **Step 6: Commit:** `Build the real version and test it under the strict page rules`
 
 ---
 

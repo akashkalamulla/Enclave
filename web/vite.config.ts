@@ -15,5 +15,6 @@ export default defineConfig({
   },
   // Vite packs small files into the page as data: addresses. The strict page rules forbid that.
   build: { assetsInlineLimit: 0 },
-  test: { environment: 'jsdom', setupFiles: './src/test/setup.ts' },
+  // The tests in e2e/ are for the robot browser, not for Vitest
+  test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'], setupFiles: './src/test/setup.ts' },
 });
