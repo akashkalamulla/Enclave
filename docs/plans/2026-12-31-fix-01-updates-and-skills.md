@@ -118,9 +118,9 @@ Each line has its test in the task that is named.
 
 **Files:** create `.github/workflows/big-updates.yml`
 
-- [ ] **Step 1:** Monday 02:17 UTC, and by hand (`workflow_dispatch`). `ubuntu-26.04`, 10 minutes limit, never two runs at the same time. The checkout keeps no password. One step: `python3 docker/big_updates.py`. It runs with the Python of GitHub's machine, because the script needs no package. The token is the one that GitHub makes for this run. It ends with the run.
-- [ ] **Step 2:** Run the script with `--show` against the real lists. The container `tools` can't do that: it has no network. So take a throwaway container with network, and give it only the files that git knows (`git archive`), never `secrets/`. Expected: the four lines of section 1.
-- [ ] **Step 3:** Commit.
+- [x] **Step 1:** Monday 02:17 UTC, and by hand (`workflow_dispatch`). `ubuntu-26.04`, 10 minutes limit, never two runs at the same time. The checkout keeps no password. One step: `python3 docker/big_updates.py`. It runs with the Python of GitHub's machine, because the script needs no package. The token is the one that GitHub makes for this run. It ends with the run.
+- [x] **Step 2:** Run the script with `--show` against the real lists. The container `tools` can't do that: it has no network. So take a throwaway container with network, and give it only the files that git knows (`git archive`), never `secrets/`. Expected: the four lines of section 1.
+- [x] **Step 3:** Commit.
 
 ### Task 5: The two rules
 
