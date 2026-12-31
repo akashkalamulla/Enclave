@@ -439,12 +439,12 @@ ref = "E-" + "".join(ALPHABET[(number >> shift) & 31] for shift in (15, 10, 5, 0
 - [x] **Step 1: Write the failing tests** for both scripts. They use `unittest`, because the `tools` image has no packages.
 - [x] **Step 2: Write both scripts.** 11 tests pass. A new secret file gets its name into `NAMES` in `dev_secrets.py`.
 - [x] **Step 3: Write the services of the table.** Every port on the PC comes from a setting with a default (`.env.example`).
-- [ ] **Step 4: Start it together with the server**
+- [x] **Step 4: Start it together with the server**
 
   Run: `docker compose up --build -d --wait api mailpit`, then `docker compose ps`
   Expected: `api`, `postgres`, `redis` and `mailpit` are `healthy`.
 
-- [ ] **Step 5: Check what must hold.** The first four were checked on 2026-12-31. The last one needs the server
+- [x] **Step 5: Check what must hold.** The first four were checked on 2026-12-31. The last one needs the server
 
 | Do | Seen or expected |
 | --- | --- |
@@ -454,8 +454,8 @@ ref = "E-" + "".join(ALPHABET[(number >> shift) & 31] for shift in (15, 10, 5, 0
 | Make a table, `docker compose down`, start again | seen: the table is still there |
 | Change a text in `health.py` and save | expected: `docker compose logs api` shows a reload within 3 seconds |
 
-- [ ] **Step 6: Bring `README.md` up to date.** The first start is now 2 commands with `docker compose up`, and the server's commands from `docs/spec/08-dev-environment.md` section 4 join the list.
-- [ ] **Step 7: Commit:** `Start database, queue, test mailbox and server with one command`
+- [x] **Step 6: Bring `README.md` up to date.** The first start is now 2 commands with `docker compose up`, and the server's commands from `docs/spec/08-dev-environment.md` section 4 join the list.
+- [x] **Step 7: Commit:** `Start database, queue, test mailbox and server with one command`
 
 ---
 

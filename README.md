@@ -14,16 +14,16 @@ You need Docker Desktop, and it must run. Open PowerShell in this folder.
    docker compose run --rm tools python /docker/dev_secrets.py
    ```
 
-2. Start the database, the queue and the test mailbox.
+2. Start all parts. The first time takes a few minutes, because Docker loads everything. Leave the window open: it shows the logs. `Ctrl C` stops everything.
 
    ```powershell
-   docker compose up -d --wait postgres redis mailpit
+   docker compose up
    ```
-
-The server and the page follow with feature 1. After that, `docker compose up` starts everything.
 
 | Address | What it is |
 | --- | --- |
+| `http://localhost:5173` | The page. It follows with task 5 of feature 1 |
+| `http://localhost:5173/api/v1/healthz` | The server says if it is healthy |
 | `http://localhost:8025` | The test mailbox. It catches every email that Enclave sends while you build |
 | `localhost:5434` | The test database, user and database `enclave` |
 | `localhost:6380` | Redis |
@@ -34,15 +34,27 @@ Only this PC can reach these addresses.
 
 | Command | What it does |
 | --- | --- |
+| `docker compose up --build` | Starts everything. `--build` also takes in changed packages |
+| `docker compose up -d --wait` | The same in the background. It ends when all parts are healthy |
 | `docker compose ps` | Shows what runs |
-| `docker compose logs -f postgres` | Shows what a part says |
+| `docker compose logs -f api` | Shows what a part says, here the server |
 | `docker compose exec postgres psql -U enclave` | Opens the database |
 | `docker compose down` | Stops everything. The data stays |
 | `docker compose down -v` | Stops everything and deletes the **test data** of the building copy, nothing else |
 
+When you save a file, the server and the page take it in by themselves.
+
 ## Checks
 
+The server must run for these.
+
 ```powershell
+docker compose exec api pytest
+docker compose exec api ruff check .
+docker compose exec api ruff format --check .
+docker compose exec api mypy
+docker compose exec api bandit -q -r src
+docker compose exec api pip-audit --skip-editable
 docker compose run --rm tools python -m unittest discover -s /docker
 docker compose --profile "*" config --format json | docker compose run --rm -T tools python /docker/check_compose.py
 ```
