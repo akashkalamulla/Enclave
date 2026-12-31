@@ -1,0 +1,58 @@
+# Only for building. Every port is open inside this PC only (127.0.0.1). To change a number, see .env.example.
+services:
+  api:
+    build:
+      target: dev
+    environment:
+      ENCLAVE_ENV: dev
+      ENCLAVE_VERSION: dev
+    volumes:
+      - ./api/src:/app/src
+      - ./api/tests:/app/tests
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      target: dev
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${ENCLAVE_WEB_PORT:-5173}:5173"
+    volumes:
+      - ./web:/app
+      - web_node_modules:/app/node_modules
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      # The first start installs the packages
+      start_period: 300s
+      start_interval: 2s
+
+  postgres:
+    ports:
+      - "127.0.0.1:${ENCLAVE_DB_PORT:-5434}:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:${ENCLAVE_REDIS_PORT:-6380}:6379"
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - "127.0.0.1:${ENCLAVE_MAIL_PORT:-8025}:8025"
+
+  # Small helper scripts, without network. Never started by `docker compose up`.
+  tools:
+    profiles: [tools]
+    image: python:3.14.11-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+    network_mode: none
+    volumes:
+      - ./docker:/docker:ro
+      - ./secrets:/secrets
+
+volumes:
+  web_node_modules:
