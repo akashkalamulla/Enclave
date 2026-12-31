@@ -12,7 +12,6 @@ For everybody who plans or builds a feature.
 - **First the whole backend, then the screens** (2026-12-31): D31. The order and where we are: [`plans/backend.md`](plans/backend.md).
 - **Own branch, then `dev`, then the owner's test, then `production`, in a public repository** (2026-12-31): D32.
 - **Small updates come in regularly, big ones only after the owner's yes** (2026-12-31): D33. The log: the issues on GitHub with the label `big-update`.
-  **One exception:** feature 2 comes first. The open small updates come right after it, **and before 2027-01-29**, because then the repairs for Redis 8.8 end. Delete this line when they are in `production`.
 - **The skills are part of every feature** (2026-12-31): D34.
 - **Where the real Enclave runs, updates, backups and monitoring:** `docs/private/2026-12-28-updates-and-server-design.md`. This file is only on the owner's PC, not in git. Approved are only the rows "from feature 1" in its section 8. The rest waits for the owner's yes. Its questions for the backend are in the table below. Bring it up again before the screens of feature 8, and before feature 18.
 - **Code folder and venv** (2026-12-31): decision D30.
@@ -51,5 +50,7 @@ These are not in `spec/11-open-questions.md`.
 - `zfec` (feature 12) has no ready package for Python 3.14, but it builds and works with `gcc` and `libc6-dev` (tried on 2026-12-31). So it needs a build stage in `api/Dockerfile`.
 - Without a secret file, Docker Compose only warns, and Docker makes an empty **folder** with that name. `docker/dev_secrets.py` repairs that. The server checks its secret files itself when it starts.
 - `httpx2` is the maintained continuation of `httpx`. The spec still says `httpx`.
+- A migration has the same limit of 30 seconds for one SQL command as the server (`api/src/enclave/db.py`). A later migration on a big table may need its own, longer limit.
+- An update of Redis goes only one way. 8.12 reads the data of 8.8, but as soon as 8.12 writes its base file anew, 8.8 no longer starts with it (tried on 2026-12-31). So feature 18 needs a backup before each update, also before a small one.
 - `create_app().openapi()` makes the list of all routes, although the server does not show it (tried).
 - This repository uses git's newer id type, SHA-256 (64 characters). GitHub has it since December 2026, still as a preview. A copy made with a plain `git init` has the old type, and the two can't be mixed: use `git clone`.

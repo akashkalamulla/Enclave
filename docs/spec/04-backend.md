@@ -376,14 +376,14 @@ Settings come from `pydantic-settings`. Secrets are read from **files** mounted 
 | --- | --- | --- |
 | `PUBLIC_ORIGIN` | env | e.g. `https://drive.yourdomain.com` |
 | `WEBAUTHN_RP_ID` | env | e.g. `drive.yourdomain.com` (`localhost` in dev) |
-| `DATABASE_URL_FILE` | secret file | asyncpg URL for `enclave_app` |
-| `MIGRATE_DATABASE_URL_FILE` | secret file | For `enclave_migrate` |
-| `REDIS_URL_FILE` | secret file | |
-| `SERVER_MASTER_KEY_FILE` | secret file | 32 random bytes; wraps per-credential data keys |
-| `AUDIT_SIGNING_KEY_FILE` | secret file | Ed25519 private key |
-| `VAPID_PRIVATE_KEY_FILE`, `VAPID_PUBLIC_KEY` | secret file / env | Web Push |
-| `SMTP_URL_FILE` | secret file | Mailpit in dev |
-| `MAXMIND_LICENSE_KEY_FILE` | secret file | GeoLite2 downloads |
+| `db_app_url` | secret file | asyncpg URL for `enclave_app` |
+| `db_migrate_url` | secret file | For `enclave_migrate` |
+| `redis_url` | secret file | |
+| `server_master_key` | secret file | 32 random bytes; wraps per-credential data keys |
+| `audit_signing_key` | secret file | Ed25519 private key |
+| `vapid_private_key`, `VAPID_PUBLIC_KEY` | secret file / env | Web Push |
+| `smtp_url` | secret file | Mailpit in dev |
+| `maxmind_license_key` | secret file | GeoLite2 downloads |
 | `SPOOL_DIR`, `SPOOL_MAX_BYTES` | env | Capped upload spool (5 GB) |
 | `OWNER_TIMEZONE` | env | `Asia/Colombo` (job schedules, digest time) |
 
