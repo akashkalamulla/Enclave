@@ -161,9 +161,9 @@ Why not return the 401 answer? The checks of feature 6 (`gate_checks`) are depen
 
 ### Task 7: Review, checks, dev, the owner's test
 
-- [ ] **Step 1:** `clean-code` as a review of the whole branch.
-- [ ] **Step 2:** Every command under "All checks" ends with 0. Also once with an empty database.
-- [ ] **Step 3: Correct the spec** where it is different now (the owner's yes from 2026-12-31): feature 2 in `docs/spec/07-build-plan.md`, the folder `postgres-init` and the two "Write by hand" in `docs/spec/08-dev-environment.md`, and the decision as D35 at the end of `docs/spec/10-decisions.md`.
-- [ ] **Step 4:** The note `docs/features/02-database.md` with the part "Skills", `README.md` with help for the new errors, the box in `docs/plans/backend.md`, commit.
+- [x] **Step 1:** `clean-code` as a review of the whole branch.
+- [x] **Step 2:** Every command under "All checks" ends with 0. Also once with an empty database.
+- [x] **Step 3: Correct the spec** where it is different now (the owner's yes from 2026-12-31): feature 2 in `docs/spec/07-build-plan.md`, the folder `postgres-init` and the two "Write by hand" in `docs/spec/08-dev-environment.md`, and the decision as D35 at the end of `docs/spec/10-decisions.md`.
+- [x] **Step 4:** The note `docs/features/02-database.md` with the part "Skills", `README.md` with help for the new errors, the box in `docs/plans/backend.md`, commit.
 
 The next steps have no box, because git and GitHub show them: push, green, merge into `dev`, green, the owner's test, the owner's yes, `production`.
