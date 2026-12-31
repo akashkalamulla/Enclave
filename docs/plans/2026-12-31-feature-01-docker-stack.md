@@ -581,7 +581,7 @@ export function ServerCard(): React.JSX.Element;
 | 503 with `status` "not ok" | `not-ready` | "Not ready", warn, orange | "Version dev. One of its parts has a problem." |
 | anything else, an error, or nothing for 3 seconds | `no-answer` | "No answer", bad, rose | "This page works, but the server behind it does not answer." |
 
-- [ ] **Step 1: Write the failing tests** with a fake clock and a fake `fetch`. `answer(status, body)` makes a `Response`, `pass(ms)` moves the clock inside `act`
+- [x] **Step 1: Write the failing tests** with a fake clock and a fake `fetch`. `answer(status, body)` makes a `Response`, `pass(ms)` moves the clock inside `act`
 
 ```tsx
 test.each([
@@ -626,14 +626,14 @@ test('it stops asking when the page is left', async () => {
 
   `badge.test.ts` checks the four rows of the table. `ServerCard.test.tsx` checks title, badge and line for `up` and `no-answer`.
 
-- [ ] **Step 2: See them fail.** Run: `docker compose exec web npm test`. Expected: `./use-health` does not exist.
-- [ ] **Step 3: Implement**
+- [x] **Step 2: See them fail.** Run: `docker compose exec web npm test`. Expected: `./use-health` does not exist.
+- [x] **Step 3: Implement**
   - `useHealth` asks with `fetch('/api/v1/healthz', { cache: 'no-store', signal })` and gives up with an `AbortController` and `setTimeout`. The fake clock can't move `AbortSignal.timeout`. This is the only hand-written `fetch`: feature 2 replaces it with the generated client
   - `badgeFor` stays open for the owner, with this hint: "One `switch` with four cases. The table is in the test"
   - `main.tsx` shows `<Shell trail="Vault › All files" title="All files"><ServerCard /></Shell>`. The card looks like the picture in section 1
-- [ ] **Step 4: See them pass.** Run: `docker compose exec web npm test`, `npm run lint`, `npm run typecheck`. Expected: all green.
-- [ ] **Step 5: Try it.** `docker compose stop api`: the card says "No answer" after 13 seconds at most. `docker compose start api`: it says "Running" again without a reload.
-- [ ] **Step 6: Commit:** `Show on the page if the server runs`
+- [x] **Step 4: See them pass.** Run: `docker compose exec web npm test`, `npm run lint`, `npm run typecheck`. Expected: all green.
+- [x] **Step 5: Try it.** `docker compose stop api`: the card says "No answer" after 13 seconds at most. `docker compose start api`: it says "Running" again without a reload.
+- [x] **Step 6: Commit:** `Show on the page if the server runs`
 
 ---
 
