@@ -18,6 +18,20 @@ _CODES = {404: "not_found", 405: "method_not_allowed"}
 _CATCHER = "enclave.middleware"
 
 
+class Refused(Exception):
+    """A "no" that leaves a trace: what the request wrote is saved, and then the answer goes out.
+
+    For a refused sign-in, where the attempt, the audit event and the alert must stay in the database.
+    Raise it in a route or in a check before the route. Every other error, also HTTPException,
+    undoes everything that the request wrote.
+    """
+
+    def __init__(self, status: int, code: str) -> None:
+        super().__init__(code)
+        self.status = status
+        self.code = code
+
+
 class FieldError(BaseModel):
     loc: list[str | int]
     type: str
@@ -73,6 +87,10 @@ def install_error_handlers(app: FastAPI) -> None:
         answer = error_answer(exc.status_code, ErrorBody(code=_CODES.get(exc.status_code, "http_error")))
         answer.headers.update(exc.headers or {})
         return answer
+
+    @app.exception_handler(Refused)
+    async def refused(request: Request, exc: Refused) -> JSONResponse:
+        return error_answer(exc.status, ErrorBody(code=exc.code))
 
     @app.exception_handler(RequestValidationError)
     async def wrong_input(request: Request, exc: RequestValidationError) -> JSONResponse:

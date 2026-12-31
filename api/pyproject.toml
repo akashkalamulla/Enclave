@@ -4,10 +4,13 @@ version = "0.0.0"
 description = "The server of Enclave"
 requires-python = "==3.14.*"
 dependencies = [
+    "alembic==1.20.1",
+    "asyncpg==0.32.0",
     # Plain fastapi, never fastapi[standard]: that one brings a sender of telemetry
     "fastapi==0.169.1",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
+    "sqlalchemy[asyncio]==2.1.10",
     "structlog==26.1.0",
     "uvicorn[standard]==0.58.0",
 ]
@@ -44,7 +47,9 @@ select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "RUF"]
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
-mypy_path = ["tests"]
+mypy_path = ["src", "tests"]
+# Two folders of tests may have files with the same name
+explicit_package_bases = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

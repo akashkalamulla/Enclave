@@ -122,12 +122,12 @@ If somebody breaks into the server later, they can't delete a table or change th
 
 Why not return the 401 answer? The checks of feature 6 (`gate_checks`) are dependencies, and those can only raise, not return. Tried on 2026-12-31: `Refused` works in both, and it is saved before the answer goes out.
 
-- [ ] **Step 1:** Add the three packages inside a container. `uv sync --project api --frozen` for the editor.
-- [ ] **Step 2: Tests first,** against `enclave_test`: a route that saves, and the row is there. A route that breaks after saving, and the row is not there. A commit that fails gives 500. **`Refused` in a route: the answer is 401, and the row is there. The same from a dependency. An `HTTPException`: the row is not there. `Refused`, but the commit fails: 500, not 401.** The database is gone: `/healthz` says 503 in under 3 seconds, and 200 again when it is back. An SQL command that takes too long is stopped. An SQL error with an email address: nothing of it in the log.
-- [ ] **Step 3: `db_session` and `Refused`.** The owner said "you do it". Explain the saving piece to the owner in a few plain sentences.
-- [ ] **Step 4:** Limits: 5 seconds to connect, 5 seconds for a free connection, 10 connections, 30 seconds for one SQL command, 60 seconds for a transaction that does nothing.
-- [ ] **Step 5:** Write the rule about the two ways into the rules of [`backend.md`](backend.md), because every feature reads them, and name features 3, 4 and 6 there.
-- [ ] **Step 6:** See all tests pass, commit.
+- [x] **Step 1:** Add the three packages inside a container. `uv sync --project api --frozen` for the editor.
+- [x] **Step 2: Tests first,** against `enclave_test`: a route that saves, and the row is there. A route that breaks after saving, and the row is not there. A commit that fails gives 500. **`Refused` in a route: the answer is 401, and the row is there. The same from a dependency. An `HTTPException`: the row is not there. `Refused`, but the commit fails: 500, not 401.** The database is gone: `/healthz` says 503 in under 3 seconds, and 200 again when it is back. An SQL command that takes too long is stopped. An SQL error with an email address: nothing of it in the log.
+- [x] **Step 3: `db_session` and `Refused`.** The owner said "you do it". Explain the saving piece to the owner in a few plain sentences.
+- [x] **Step 4:** Limits: 5 seconds to connect, 5 seconds for a free connection, 10 connections, 30 seconds for one SQL command, 60 seconds for a transaction that does nothing.
+- [x] **Step 5:** Write the rule about the two ways into the rules of [`backend.md`](backend.md), because every feature reads them, and name features 3, 4 and 6 there.
+- [x] **Step 6:** See all tests pass, commit.
 
 ### Task 4: The first migration
 

@@ -76,7 +76,7 @@ def test_only_dev_shows_the_whole_error(env: str, shown: bool, capsys: pytest.Ca
 
 
 async def test_a_good_health_check_is_quiet(capsys: pytest.CaptureFixture[str]) -> None:
-    await get(create_app(SETTINGS), "/api/v1/healthz")
+    await get(create_app(SETTINGS, checks=[]), "/api/v1/healthz")
     assert capsys.readouterr().out == ""
 
 

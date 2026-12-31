@@ -1,24 +1,35 @@
 """Puts the server together."""
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from enclave import health
 from enclave.config import Settings, load_settings
+from enclave.db import database_answers, make_engine
 from enclave.errors import install_error_handlers
 from enclave.logs import configure_logging
 from enclave.middleware import AnswerMiddleware
 
 
-def create_app(settings: Settings | None = None, checks: Sequence[health.Check] = ()) -> FastAPI:
-    """Build the server. Each check asks one part, such as the database, if it works."""
+def create_app(settings: Settings | None = None, checks: Sequence[health.Check] | None = None) -> FastAPI:
+    """Build the server. Each check asks one part if it works. Without a list, that is the database."""
     settings = load_settings() if settings is None else settings
     configure_logging(settings)
+    engine = make_engine(settings.db_app_url)
+
+    @asynccontextmanager
+    async def close_at_the_end(app: FastAPI) -> AsyncIterator[None]:
+        yield
+        await engine.dispose()
+
     # Off: the pages that list every address of the server. They would help an attacker
-    app = FastAPI(title="Enclave", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Enclave", docs_url=None, redoc_url=None, openapi_url=None, lifespan=close_at_the_end)
     app.state.settings = settings
-    app.state.health_checks = list(checks)
+    app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    app.state.health_checks = [database_answers(engine)] if checks is None else list(checks)
     install_error_handlers(app)
     app.add_middleware(AnswerMiddleware, version=settings.enclave_version)
     app.include_router(health.router, prefix="/api/v1")

@@ -12,6 +12,7 @@ What a feature needs is in [`07-build-plan.md`](../spec/07-build-plan.md): its l
 4. **A test browser plays the page.** It signs in, makes keys, and encrypts names and chunks. It lives in `api/tests/`, because `api/src/` must never be able to decrypt a file or a name. Save its fixed examples (key, input, result) as files: the real page must pass the same ones in round 2.
 5. **One command to try a feature:** `docker compose exec api python tests/try_it.py 3` for feature 3. It plays the test browser against the running server and says every step in plain words. It works as often as the owner likes, and it ends with what they can look at themselves, for example the test mailbox or a row in the database. Where the spec wants the owner's phone or a real account, it asks for it. Feature 2 makes the first version.
 6. **Only test accounts and test files,** never the owner's real Google or MEGA accounts.
+7. **A "no" that must stay in the database: `raise Refused(401, "wrong_sign_in")`** (from `enclave.errors`). What the request wrote is saved first, then the answer goes out. It works in a route and in a check before the route. **Features 3, 4 and 6 need it:** a refused sign-in must leave its `login_attempt`, its audit event and its alert. Every other error, also `HTTPException`, undoes everything that the request wrote. That is right for a real failure, but it would lose the trace of a refused sign-in. For every refused sign-in, write a test that looks for the row. Examples are in `api/tests/integration/test_db.py`.
 
 ## The order
 
