@@ -2,7 +2,7 @@
 
 A private vault for your files, stored on your own cloud accounts. Only your browser can read them.
 
-**Now:** feature 1 of 18 is being built. The plan is in [`docs/plans/`](docs/plans/), the whole spec in [`docs/spec/`](docs/spec/00-README.md).
+**Now:** feature 1 of 18 is finished. Next comes the backend of the other features, then their screens: [`docs/plans/backend.md`](docs/plans/backend.md). The whole spec is in [`docs/spec/`](docs/spec/00-README.md). Enclave is not ready for real files yet.
 
 ## First start
 
@@ -43,6 +43,21 @@ Only this PC can reach these addresses.
 | `docker compose down -v` | Stops everything and deletes the **test data** of the building copy, nothing else |
 
 When you save a file, the server and the page take it in by themselves.
+
+## The way of a change
+
+| Branch | What is in it |
+| --- | --- |
+| `backend/02-database` and so on | One feature, while it is being built |
+| `dev` | Finished features with green checks. You test here |
+| `production` | Only what you tested in `dev` and said yes to |
+
+To test `dev` on this PC, when nobody works on another branch:
+
+```powershell
+git switch dev
+docker compose up --build -d --wait
+```
 
 ## All checks
 

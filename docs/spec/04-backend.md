@@ -416,7 +416,9 @@ api/
 │   ├── recent/           # encrypted history
 │   ├── ws.py             # live events over WebSocket (Redis pub/sub fan-out)
 │   └── worker/           # broker.py (Taskiq + Redis), jobs.py
+├── openapi.json          # the list of all routes; a test fails when it is old (D31)
 └── tests/
+    ├── try_it.py         # the owner tries a feature without a page (D31)
     ├── unit/
     ├── integration/      # real Postgres and Redis from Compose (enclave_test DB)
     └── fakes/            # in-memory and local-disk StorageAdapters with failure injection
@@ -426,6 +428,7 @@ api/
 
 - **Unit tests:** placement engine (every way with every mix of accounts, the guard, room and reservations, thousands of random account sets with any one account off), the piece layout (fixed examples, any chunk from any 2 of 3 pieces, a short last chunk), TOTP windows and reuse, lockout steps, hash chain, envelope encryption round-trip.
 - **Integration tests:** full sign-in paths (passkey via `webauthn` test helpers, password + code, tripwire, device approval approve, deny, wrong and expired), upload → distribute → stream, moves (stopped at every step and started again), label changes, an account that stops answering and its repair, purge, shares (expiry, limit, lock after 5).
+- **The test browser** plays the page, because the server can't encrypt: it signs in, makes keys, and encrypts names and chunks (D31). It lives only in `api/tests/`. Its fixed examples are saved as files and used again for the real page.
 - **Fakes:** the local adapter can simulate outages, quota full, download limits and corrupt pieces. The gate tests switch an account off and prove files still open.
 - **The main pool** has its own list of 20 tests to write first: `docs/2026-12-28-main-pool-design.md`, section 12.
 - **Rule:** tests first for anything touching sign-in, crypto, placement or the audit log.

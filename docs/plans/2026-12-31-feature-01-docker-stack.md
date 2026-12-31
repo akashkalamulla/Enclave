@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** approved by the owner on 2026-12-31, with four changes: the folder `C:\Enclave`, a Python venv, ten general skills, and another Claude account writes the code.
-**Done and tested:** every checked box below. **Next:** task 8, step 5, together with the owner.
+**Done and tested:** every checked box below. **Next:** the first push, at the end of this file.
 **Date:** 2026-12-31
 
 **Goal:** One command starts all parts of Enclave on your PC, and a page with your approved menu shows that the server runs.
@@ -12,7 +12,7 @@
 
 **Tech Stack:** Python 3.14, FastAPI, React 19, Vite 8, TypeScript, Tailwind 4, PostgreSQL 18, Redis 8, Docker Compose, Caddy, Playwright, GitHub Actions
 
-**Spec:** in `docs/spec/`: `07-build-plan.md` (feature 1), `08-dev-environment.md`, `04-backend.md` section 9, `05-frontend.md` sections 7, 9 and 10, `06-ui-screens.md` (Shared app shell), `09-agent-instructions.md`. From `docs/2026-12-28-updates-and-server-design.md` only the rows "from feature 1" in its section 8.
+**Spec:** in `docs/spec/`: `07-build-plan.md` (feature 1), `08-dev-environment.md`, `04-backend.md` section 9, `05-frontend.md` sections 7, 9 and 10, `06-ui-screens.md` (Shared app shell), `09-agent-instructions.md`. From the updates design (in `docs/private/`, not in git) only the rows "from feature 1" in its section 8.
 
 Sections 1 to 6 are for you, the owner. Sections 7 to 11 are for the one who builds it.
 
@@ -70,7 +70,7 @@ flowchart LR
 | --- | --- |
 | While you build | Docker Desktop must run |
 | Tasks 2 and 6 | Your two small pieces (section 4) |
-| Before task 8 | Make the repository on GitHub **private**: Settings, General, at the bottom "Change visibility". On 2026-12-31 it was public. Turn on a passkey or two-step sign-in for your account. When the code is sent there for the first time, a window asks you to sign in |
+| Before task 8 | Turn on a passkey or two-step sign-in for your GitHub account. The repository stays public for now (D32). When the code is sent there for the first time, a window asks you to sign in |
 | At the end | Go through the list in task 8 together |
 
 ---
@@ -100,7 +100,7 @@ I write the test and a hint. You write a few lines, and the test tells you if th
 - every answer and every log line carries the version;
 - the health check shows only "ok" or "not ok" and the version;
 - every unexpected error gets a code like `E-7Q4K`, and never shows a name;
-- the code lives in a private repository on GitHub, and every change is checked there, also as the real, strict build.
+- the code lives in a repository on GitHub (public for now, D32), and every change is checked there, also as the real, strict build.
 
 **Inside**
 
@@ -198,7 +198,7 @@ The test code here is shortened for reading: imports are left out, and `ruff for
 
 ### Task 1: The repository (done)
 
-`C:\Enclave` is a clone of the owner's repository. `main` has the spec, the rules and the skills. Everything else is on the branch `feature/01-docker-stack`.
+`C:\Enclave` is a clone of the owner's repository. The branch `dev` (first called `main`) has the spec, the rules and the skills. Everything else is on the branch `feature/01-docker-stack`.
 
 - [x] Ignore rules, Linux line endings for every text file (`git ls-files --eol` shows no `w/crlf`), and `.dockerignore` as a list of what is allowed
 - [x] The spec in `docs/spec/`, without the old pictures and without the one-file copy
@@ -776,11 +776,20 @@ docker compose -f compose.yaml -f compose.prod.yaml down -v
 - [x] **Step 2: Write `dependabot.yml`:** once a week, `cooldown: default-days: 3`, small updates in one group for each kind: `uv` in `/api`, `npm` in `/web`, `docker` in `/api` and `/web`, `docker-compose` and `github-actions` in `/`.
 - [x] **Step 3: Run the whole list on the PC.** Expected: every command ends with 0.
 - [x] **Step 4: Write `docs/features/01-docker-stack.md`** with the template of `07-build-plan.md`. It also names everything that differs from the spec (section 5 of this plan). Commit: `Check every change on GitHub, and add the note for feature 1`.
-- [ ] **Step 5: Go through it with the owner**
+- [x] **Step 5: Go through it with the owner** (2026-12-31: the owner looked at the page and is fine with it)
   - `docker compose up`, open the page, the card says "Running"
   - compare the menu and the top bar with the approved pictures
   - stop the server and start it again, and watch the card
   - change "Private cloud vault" in the code, save, look, change it back
   - press Tab: a teal ring shows where you are
   - open the test mailbox
-- [ ] **Step 6: Send it to GitHub, after the owner's yes.** First make sure that the repository is private: `curl.exe -s -o NUL -w "%{http_code}" https://github.com/akashkalamulla/Enclave` prints `404` for a private one and `200` for a public one. With `200`, stop and tell the owner. Then push `main` and the branch, and wait for the green tick. To prove that the checks really check, push one broken test on a second branch, see the red cross, and delete that branch. Then the owner merges the pull request. In a free private repository GitHub can't block a merge with a red cross, so the rule is ours: never merge a red one.
+
+### After the last box: the first push (D32)
+
+It is done when `git branch -r` shows `origin/dev` with this feature in it.
+
+1. Push `dev` first: the first branch on an empty GitHub repository becomes its default branch. Check it: `https://api.github.com/repos/akashkalamulla/Enclave` says `"default_branch": "dev"`. If not, the owner changes it on GitHub: Settings, General, Default branch.
+2. Push `feature/01-docker-stack`, and wait for green checks. This is the first run on Linux. Then correct the first open point in the note `docs/features/01-docker-stack.md`.
+3. Prove that the checks really check: push one broken test on a second branch, see it turn red, and delete that branch.
+4. Merge into `dev`, push it, and wait for green.
+5. After the owner's yes, `production` gets the same commit.

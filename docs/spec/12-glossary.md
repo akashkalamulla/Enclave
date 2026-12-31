@@ -12,6 +12,7 @@
 | **Chunk** | 4 MiB of ciphertext (nonce + ciphertext + tag): the unit the browser encrypts and uploads |
 | **Crypto worker** | The dedicated Web Worker that holds every key and does all encryption; the only place keys exist |
 | **Crypto-shredding** | Destroying a file's wrapped key so any remaining ciphertext (e.g. in a provider's trash) can never be decrypted |
+| **`dev` and `production`** | The two lasting branches. `dev` has finished features, and the owner tests them there. `production` gets only what the owner tested and said yes to (D32) |
 | **Device approval** | Step 2 of sign-in: a new browser shows a 2-digit number, and the owner taps the same number among 3 on the trusted phone within 2 minutes |
 | **Download limit (MEGA)** | MEGA's transfer quota on free accounts; when hit, the account is marked "downloads paused" and reads use other pieces |
 | **`drive.file` scope** | A Google OAuth permission that only lets Enclave see files it created in that Drive |
@@ -45,6 +46,7 @@
 | **Recovery codes** | 10 single-use sign-in codes for when the authenticator app or the phone isn't available |
 | **Recovery key / recovery kit** | A printable key that also wraps the vault key; unlocks the vault if the passphrase is forgotten. Different from recovery codes |
 | **Repair** | Making the missing parts again after an account closed. The owner starts it (D28) |
+| **Round 1, round 2** | The two rounds of building: first the backend of all features, then their screens (D31) |
 | **S4** | MEGA's S3-compatible object storage, included with Pro plans; connected with bucket-scoped keys |
 | **Safety rule** | Losing any one account never loses a file, except a file whose backup the owner turned off. Every part of a segment goes to a different account, at most one to MEGA (D27) |
 | **Segment** | Up to 1 GiB (256 chunks); the unit that is erasure-coded into pieces |
@@ -55,6 +57,7 @@
 | **Spool** | A capped area on the server's disk (5 GB at most) that holds encrypted segments until their pieces are uploaded and verified. Moves don't use it |
 | **Step-up** | A fresh passkey check (within 5 minutes) required for risky actions |
 | **Storage pool** | The accounts that fill by themselves with normal files |
+| **Test browser** | A small program in `api/tests/` that plays the page in round 1: it signs in, makes keys and encrypts, because the server can't |
 | **TOTP** | Time-based one-time password (RFC 6238): the 6-digit code from Microsoft or Google Authenticator; SHA-1, 30 s |
 | **Trusted device / trusted approver** | A device that has passed approval (trusted for 30 days); the phone app is the approver that receives approval requests |
 | **Tripwire (leaked-password)** | A correct password followed by a wrong code or a denied or expired approval: lock everywhere, sign out all, alert, force a new password |

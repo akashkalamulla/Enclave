@@ -270,7 +270,7 @@ web/
 ├── Dockerfile                # dev: Vite server; prod: build stage → static files copied into the Caddy image
 ├── package.json              # exact versions; package-lock.json committed
 ├── vite.config.ts            # React, TanStack Router plugin, PWA plugin, /api + WS proxy
-├── openapi-ts.config.ts      # generates src/api from http://api:8000/openapi.json
+├── openapi-ts.config.ts      # generates src/api from api/openapi.json
 ├── playwright.config.ts
 ├── CLAUDE.md                 # frontend rules for AI agents (see 09-agent-instructions.md)
 ├── public/                   # manifest icons, self-hosted fonts

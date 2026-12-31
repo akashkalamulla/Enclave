@@ -4,7 +4,7 @@ Docker runs **from the first feature**, so development uses the same services as
 
 ## 1. Repository layout (monorepo)
 
-One repository holds both halves. Each feature touches the API and the screen that uses it, and one AI coding session should see both.
+One repository holds both halves, so the API and the screens that use it always fit together.
 
 ```text
 enclave/
@@ -24,7 +24,8 @@ enclave/
 │   ├── frontend-plan.md      # links into the spec, for the pages
 │   ├── handover.md           # what is decided, open or not solved, and is not in the spec
 │   ├── spec/                 # this spec, with a picture of every approved board in design/
-│   ├── plans/                # one step-by-step plan per feature
+│   ├── plans/                # backend.md: the order and where we are. And one step-by-step plan per feature
+│   ├── private/              # notes that must not be public; git ignores this folder
 │   ├── prompts/              # the text to start a coding session with
 │   └── features/             # one note per finished feature (07-build-plan.md template)
 ├── api/                      # FastAPI backend (layout in 04-backend.md §9)
@@ -92,22 +93,22 @@ docker compose down                             # stop; data stays in volumes
 docker compose down -v                          # stop and wipe all data for a fresh start
 ```
 
-## 5. Testing the phone (feature 8 onward)
+## 5. Testing the phone (from the screens of feature 8 on)
 
 Web Push and installing the PWA need **HTTPS at a real address** that the phone can reach. For those steps, expose the dev stack through a tunnel such as **Tailscale Serve** or **Cloudflare Tunnel**, and set `PUBLIC_ORIGIN` and `WEBAUTHN_RP_ID` to the tunnel hostname. iPhones only get Web Push for web apps added to the Home Screen.
 
 ## 6. CI (proposed)
 
-Run on every push and pull request:
+Run on every push:
 
 1. `docker compose build`
 2. `api`: `ruff check`, `mypy --strict`, `bandit`, `pip-audit`, `pytest` (unit + integration)
 3. `web`: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm audit --omit=dev`
-4. Check the generated API client is up to date (`npm run gen:api` + `git diff --exit-code`)
+4. Check that `api/openapi.json` is up to date, and with the screens the generated API client too (`npm run gen:api` + `git diff --exit-code`)
 5. Playwright e2e against the Compose stack (Chromium, with a virtual authenticator), including the **zero-knowledge test**
 6. Before a release: a Playwright run against the **production build behind Caddy** with the strict CSP
 
-A failing check blocks the merge.
+Only a change with green checks goes on: from its own branch to `dev`, and after the owner's test to `production` (D32).
 
 ## 7. Production deployment
 

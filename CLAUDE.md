@@ -3,11 +3,13 @@
 Personal zero-knowledge cloud vault (FastAPI + React, Docker). Spec: docs/plan.md. Finished features: docs/features/.
 
 - **Before you plan or build a feature, read docs/handover.md.** It has what the spec does not say: what is decided since, what only the owner can decide, and the known gaps of each feature.
-- **The feature in work** has its step-by-step plan in docs/plans/ (the newest file). Its checkboxes show what is done.
+- **Where we are:** docs/plans/backend.md has the order, the branch names and the rules of this round. The feature in work
+  has its own step-by-step plan in docs/plans/ (the newest file with a date). Checked boxes are done.
 - The skills in .claude/skills/ are general advice from well-known books. The spec and the plan win over them.
 
 ## Never break these
 - The server never sees plaintext, file names or unwrapped keys. All file and name encryption happens in web/src/crypto (Web Worker).
+  In the backend round the test browser in api/tests/ plays this part, only with test data (D31).
 - Nothing key-shaped or decrypted in localStorage, sessionStorage, IndexedDB, caches or logs.
 - No single-factor sign-in. Passkey, or password AND TOTP; then device approval; then passphrase in the browser.
 - Every security event writes to the audit log in the same transaction. The audit table is INSERT-only.
@@ -18,16 +20,23 @@ Personal zero-knowledge cloud vault (FastAPI + React, Docker). Spec: docs/plan.m
 - Never start a repair by yourself: the owner starts it.
 
 ## How we work
-- One feature at a time, in the order of docs/plan.md (07-build-plan). Nothing outside the current feature.
+- First the backend of all features, then the screens (D31). One feature at a time, in the order of docs/plans/backend.md.
+  Nothing outside the current feature.
+- Every change goes: own branch -> dev -> the owner tests it there -> production (D32). Only green checks go on.
+  You may push your branch and dev. Push production only after the owner tested dev and said yes.
+- This repository is public, with all its old versions. Keep these out of code, documents, commits and logs: secrets,
+  email addresses, names of the owner's other projects, details of the owner's PC. Such notes go into docs/private/
+  (git ignores it).
 - Explain the logic before writing code; propose a plan and wait for approval.
 - The owner is learning and writes simple English: explain in short, plain sentences.
-- Commit after each task, on the feature branch. Send code to GitHub only when the owner says so.
+- Commit after each task, on the feature branch.
 - Tests first for anything touching sign-in, crypto, placement or the audit log.
 - Everything runs in Docker: docker compose exec api ... / docker compose exec web ...
   Never install packages on the host. The one exception is api/.venv: it is for the editor and for the scripts
   of the skills. The app and all tests run in Docker. After api/uv.lock changes: uv sync --project api --frozen
-- Done = tests pass, ruff + mypy --strict + eslint + tsc clean, works in the browser,
-  API client regenerated, docs/features/NN-name.md written.
+- Done = every command under "All checks" in README.md ends with 0, api/openapi.json is up to date, the owner can try it
+  (docs/plans/backend.md, rule 5), docs/features/NN-name.md written. A screen also: works in the browser,
+  API client regenerated.
 
 ## This PC
 - Docker project names: `enclave-dev` is the building copy, `enclave-check` is the real build under test.
@@ -49,3 +58,6 @@ Personal zero-knowledge cloud vault (FastAPI + React, Docker). Spec: docs/plan.m
   docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e
 - API client: docker compose exec web npm run gen:api
 - Migrations: docker compose exec api alembic upgrade head
+- Are the checks on GitHub green? PowerShell, with your branch at the end. Ask at most once a minute: without a sign-in
+  GitHub answers 60 times an hour. Green means: head_sha is your commit, and conclusion is success.
+  (irm "https://api.github.com/repos/akashkalamulla/Enclave/actions/workflows/checks.yml/runs?per_page=1&branch=dev").workflow_runs | select head_sha, status, conclusion, html_url

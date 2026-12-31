@@ -1,6 +1,13 @@
 # 07 · Build plan: 18 features, 4 gated phases
 
-Build Enclave **one feature at a time**. Each feature is a thin slice through the whole stack: migration, API route, the screen that uses it, and tests. Finish it, watch it work in Docker, write its note in `docs/features/NN-name.md`, commit, then start the next.
+Build Enclave **one feature at a time**, in two rounds (D31):
+
+1. **The backend** of features 2 to 17: their lines "Backend", "Tests first" and "Decide first". There are no new pages yet, so "done" is written for this round in [`docs/plans/backend.md`](../plans/backend.md).
+2. **The screens** of the same features: their lines "Frontend", connected to the finished routes. Now "Done when" counts as it is written here.
+
+Feature 18 comes after both rounds. Gates 1 to 3 are passed in each round: first without pages, then with them.
+
+Finish a feature, watch it work in Docker, write its note in `docs/features/NN-name.md`, then bring it to `dev` and, after the owner's test, to `production` (D32). Then start the next.
 
 The core rules (zero-knowledge, strict sign-in, audit log, hardening) apply **from the feature that introduces them onward**, so nothing gets bolted on at the end. There are **no dates**: a phase is done when its **gate** passes. If a feature grows past a few working sessions, split it (feature 11 splits naturally into fake adapter → Google Drive → MEGA, and feature 13 into its steps a, b and c).
 
@@ -200,13 +207,15 @@ The rules are in `docs/2026-12-28-main-pool-design.md`, sections 5 to 7. The fea
 
 ## Definition of done (every feature)
 
-- [ ] Tests written first for anything touching sign-in, crypto, placement or the audit log, and all tests pass (`pytest`, `npm test`, the feature's Playwright path)
+"Screens" marks what is new in round 2.
+
+- [ ] Tests written first for anything touching sign-in, crypto, placement or the audit log, and all tests pass (`pytest`, `npm test`; screens: the feature's Playwright path)
 - [ ] `ruff`, `mypy --strict`, ESLint and `tsc --noEmit` clean
-- [ ] Works in the browser against the Docker stack (and in Mailpit or on the phone where relevant)
-- [ ] The zero-knowledge e2e test still passes (from feature 12 on)
+- [ ] The owner can try it against the Docker stack: with `api/tests/try_it.py`, Mailpit and `psql`; screens: in the browser, and on the phone where relevant
+- [ ] The zero-knowledge test still passes (from feature 12 on): a marker name and marker contents never show up in a request, the database, a log, the spool or an account; screens: the same from the real page
 - [ ] Every new security-relevant action writes an audit event (and an alert if a rule matches)
 - [ ] No secrets, names or tokens in logs
-- [ ] The generated API client is regenerated and committed
+- [ ] `api/openapi.json` is up to date; screens: the generated API client is regenerated and committed
 - [ ] `docs/features/NN-name.md` written
 
 ## `docs/features/NN-name.md` template

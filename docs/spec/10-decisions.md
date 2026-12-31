@@ -181,3 +181,26 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
 - **What stays:** the app and all tests run only in Docker. If the venv and Docker disagree, Docker is right.
 - **Cost:** after a change of the Python packages there is one more command: `uv sync --project api --frozen`.
 - The real Enclave with the owner's files gets a folder of its own later, for example `C:\Enclave-Live`.
+
+## D31 · First the whole backend, then the screens
+
+- **Context:** until now every feature was built in one go, from the database to its page (D21, D23). After feature 1 the owner wants to finish the whole backend first, and to connect the screens to its API after that.
+- **Decision (owner, 2026-12-31):** features 2 to 17 are built in two rounds, each in the order of `07-build-plan.md`. Round 1 is the backend of each feature: migration, routes and tests. Round 2 is its screens, connected to the finished routes. Feature 18 comes last.
+- **So that both halves fit together:**
+  - Before a feature is planned, its approved screens are compared with its routes. Every number, button, state and message needs a route or a field.
+  - The list of all routes is a file in the repository, `api/openapi.json`. A test fails when it is old. In round 2 the page's client is made from it. The running server does not show this list, because it helps an attacker.
+  - The server can't encrypt or decrypt. So a **test browser** plays the page: it signs in, makes keys, and encrypts names and chunks. It lives only in `api/tests/`, never in `api/src/`. Its fixed examples are saved as files, and the real page must pass the same ones in round 2.
+  - The owner tries every feature with one command that uses this test browser.
+- **Cost:** until round 2 there are no new pages to click. A real passkey, the phone and the player are tested only then. Gates 1 to 3 are passed twice: first without pages, then with them.
+- **This replaces** the vertical slices in D21 and D23. One repository, the order and the gates stay.
+
+## D32 · Own branch, then dev, then production, in a public repository
+
+- **Decision (owner, 2026-12-31):** nothing gets into `production` before the owner tested it in `dev`. Every change goes this way:
+  1. **Its own branch,** made from the newest `dev`: `backend/NN-name` in round 1, `frontend/NN-name` in round 2, `fix/NN-name` for a bug.
+  2. **`dev`:** the branch is merged when its checks on GitHub are green. The owner tests there.
+  3. **`production`:** after the owner's yes, it gets exactly the commit that the owner tested.
+- `dev` is the default branch on GitHub. So the weekly check and the updates of other people's code work on it. Those updates go the same way.
+- Plain `git merge --no-ff`, no pull requests: only one person works here. The branches stay, so everybody sees what belongs to which feature.
+- Until Gate 4, `production` is only a branch with tested code. The real Enclave with the owner's files does not exist yet.
+- **The repository stays public for now.** Everybody can read the code, the documents and every old version of them. So secrets, email addresses, names of other projects and details about the owner's PC stay out. Commits carry GitHub's private email address. Notes that must not be public are in `docs/private/`, which git ignores.

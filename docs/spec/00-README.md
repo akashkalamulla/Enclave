@@ -1,6 +1,6 @@
 # Enclave — Project Specification (read me first)
 
-> **Status:** design complete, no code written yet. These files are the single source of truth for building Enclave.
+> **Status:** design complete. Feature 1 is built. What comes next: [`docs/plans/backend.md`](../plans/backend.md). These files are the single source of truth for building Enclave.
 > **Owner:** Akash (solo developer; timezone Asia/Colombo).
 > **Spec version:** 2026-12-28, with the main pool design worked in.
 
@@ -49,7 +49,7 @@ These apply from the first line of code. If any instruction anywhere conflicts w
 6. **Secrets live in files** (Docker secrets under `secrets/`), never in code, git, environment variables or the database.
 7. **Never log** secrets, tokens, cookies, passwords, email addresses or file names.
 8. **Losing any one cloud account must never lose a file.** The only exception is a file whose backup the owner turned off, after the screen said what that means. Every piece or copy of a segment goes to a different account, and at most one of them to MEGA. Moves always write and verify the new piece before deleting the old one.
-9. **Build feature by feature** in the order of `07-build-plan.md`. Each feature is a thin vertical slice: migration, API, screen and tests. Everything runs in Docker.
+9. **Build feature by feature** in the order of `07-build-plan.md`, in two rounds (D31): first the backend of every feature (migration, API and tests), then its screens. Nothing gets into `production` before the owner tested it in `dev` (D32). Everything runs in Docker.
 
 ## Live source documents (for humans; an AI tool may not be able to open these)
 
