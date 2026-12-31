@@ -58,7 +58,7 @@ These were approved with the plan (its section 5):
 - The server checks its secret files from feature 2 on, because it reads its first one there.
 - The checks run on every push, not on pull requests too. The real build is tested on every push, not only before a release.
 - Caddy speaks plain HTTP on port 8080. Tailscale does the HTTPS later.
-- The page asks `/healthz` with a `fetch` that is written by hand. Feature 2 replaces it with the generated client. So there is no `npm run gen:api` yet.
+- The page asks `/healthz` with a `fetch` that is written by hand. The generated client replaces it when the screens are built (D31). So there is no `npm run gen:api` yet.
 
 Also not here yet: React Aria and MSW. No part of the page needs them so far.
 
@@ -77,6 +77,5 @@ Also not here yet: React Aria and MSW. No part of the page needs them so far.
 
 ## Open questions or follow-ups
 
-- GitHub has not run the checks yet. The first run there is also the first one on Linux.
 - The menu entries, the search, the bell and the other buttons do nothing yet. Each one gets its function with its own feature.
 - For feature 8: a bug inside a WebSocket gets no code yet, and the service worker needs its exception in ESLint. Both are in `docs/handover.md`.

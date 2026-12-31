@@ -20,7 +20,7 @@ Each box is one branch from the newest `dev`, with its own plan and its own test
 ### Phase 1 · Foundation
 
 - [x] **1 · Docker stack and first page** · `feature/01-docker-stack`
-  The owner looked at the page and is fine with it. The end of [its plan](2026-12-31-feature-01-docker-stack.md) says how the first push goes.
+  The owner looked at the page and is fine with it. [Its plan](2026-12-31-feature-01-docker-stack.md).
 - [ ] **2 · Database** · `backend/02-database`
   Done when a migration makes the table `owner`, the server's own role can't change a table, and the server does not start without a secret file and names the missing one.
 - [ ] **3 · Password and code** · `backend/03-password-and-code`

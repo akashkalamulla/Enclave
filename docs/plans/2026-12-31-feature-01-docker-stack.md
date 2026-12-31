@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** approved by the owner on 2026-12-31, with four changes: the folder `C:\Enclave`, a Python venv, ten general skills, and another Claude account writes the code.
-**Done and tested:** every checked box below. **Next:** the first push, at the end of this file.
+**Done and tested:** every checked box below. On GitHub since 2026-12-31: every check is green on Linux too, and one broken test on purpose turned them red.
 **Date:** 2026-12-31
 
 **Goal:** One command starts all parts of Enclave on your PC, and a page with your approved menu shows that the server runs.
@@ -783,13 +783,3 @@ docker compose -f compose.yaml -f compose.prod.yaml down -v
   - change "Private cloud vault" in the code, save, look, change it back
   - press Tab: a teal ring shows where you are
   - open the test mailbox
-
-### After the last box: the first push (D32)
-
-It is done when `git branch -r` shows `origin/dev` with this feature in it.
-
-1. Push `dev` first: the first branch on an empty GitHub repository becomes its default branch. Check it: `https://api.github.com/repos/akashkalamulla/Enclave` says `"default_branch": "dev"`. If not, the owner changes it on GitHub: Settings, General, Default branch.
-2. Push `feature/01-docker-stack`, and wait for green checks. This is the first run on Linux. Then correct the first open point in the note `docs/features/01-docker-stack.md`.
-3. Prove that the checks really check: push one broken test on a second branch, see it turn red, and delete that branch.
-4. Merge into `dev`, push it, and wait for green.
-5. After the owner's yes, `production` gets the same commit.
