@@ -21,12 +21,8 @@ class HealthBody(BaseModel):
 
 def overall(results: Sequence[bool]) -> Literal["ok", "not ok"]:
     """Make one word out of the answers of all parts."""
-    # TODO(human): this piece is yours, about 2 lines.
-    # `results` has one answer for each part, for example [True, True, False].
-    # Give back "ok" when every part works, and "not ok" when one part does not.
-    # Hint: Python has a word that asks if everything in a list is true.
-    # Think about this: what is right when the list is empty?
-    raise NotImplementedError("overall() is not written yet")
+    # An empty list counts as "ok": no part is broken
+    return "ok" if all(results) else "not ok"
 
 
 async def run_checks(checks: Sequence[Check], seconds: float = 2.0) -> list[bool]:

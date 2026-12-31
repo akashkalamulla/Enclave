@@ -290,8 +290,8 @@ def test_a_wrong_setting_stops_the_start(name: str, value: str, monkeypatch: pyt
   - `load_settings` turns pydantic's error into `SettingsError` with the names of the settings and what is allowed, never the value
   - `create_app` switches off `docs_url`, `redoc_url` and `openapi_url`, keeps the checks in `app.state.health_checks` and adds the router under `/api/v1`. Later features add their checks here
   - `overall` stays open for the owner, with this hint: "Python has a word that asks if everything in a list is true"
-- [ ] **Step 6: See them pass.** Run: `docker compose run --rm api pytest -q`, then `ruff check .`, `ruff format --check .` and `mypy` the same way. Expected: all green. This was seen with a test answer for `overall`. Until the owner's piece is there, 8 of the 16 tests fail.
-- [ ] **Step 7: Commit the owner's piece:** `Decide when the server is healthy`. The server itself is saved already.
+- [x] **Step 6: See them pass.** Run: `docker compose run --rm api pytest -q`, then `ruff check .`, `ruff format --check .` and `mypy` the same way. Expected: all green. This was seen with a test answer for `overall`. Until the owner's piece is there, 8 of the 16 tests fail.
+- [x] **Step 7: Commit the owner's piece:** `Decide when the server is healthy`. The server itself is saved already.
 
 ---
 
