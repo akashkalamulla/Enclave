@@ -25,6 +25,7 @@ For everybody who plans or builds a feature. Written on 2026-12-31, before the f
 
 These are not in `spec/11-open-questions.md`.
 
+- **2:** the server does not show `openapi.json`, because a list of all addresses helps an attacker. `npm run gen:api` needs that list. `create_app().openapi()` still makes it (tried), so write it to a file, or show it only in `dev`.
 - **3 and 16:** the page for the receiver of a share must show the file name before the password, but the API gives it only after the unlock.
 - **8:** a session cookie can't be set over a WebSocket. It needs an HTTP route "complete sign-in" and a token for the time before the session.
 - **8 and 10:** "Sign out everywhere" on the phone has no route that also ends the phone's own session.

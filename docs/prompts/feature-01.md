@@ -4,7 +4,8 @@ Open the folder `C:\Enclave` in Claude Code with the account that writes the cod
 
 ```text
 Build feature 1 of Enclave ("Docker stack and first page") in this folder, C:\Enclave.
-I approved the plan. The setup is done and tested, so you start with the code.
+I approved the plan. The setup is done and tested, and the first code exists:
+the checked boxes in the plan show what is done.
 
 Read these first, completely:
 1. CLAUDE.md
@@ -15,9 +16,9 @@ Look into docs/spec/ whenever the plan points there.
 Start:
 1. Check four things: you work in C:\Enclave itself and not in a worktree (the secret file
    and the venv are only here), Docker Desktop runs (docker compose ps), you are on the
-   branch feature/01-docker-stack, and git status is clean.
-2. Begin at the first open box of the plan: task 2, step 3. Go on task by task,
-   until task 8, step 5 is done.
+   branch feature/01-docker-stack, and git status shows nothing except my own small piece,
+   if I have just written it.
+2. Begin at the first open box of the plan. Go on task by task, until task 8, step 5 is done.
 
 For every task:
 1. Tell me in a few short, plain sentences what we build and why. I am learning.

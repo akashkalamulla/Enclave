@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** approved by the owner on 2026-12-31, with four changes: the folder `C:\Enclave`, a Python venv, ten general skills, and another Claude account writes the code.
-**Done and tested:** task 1, and the setup steps of tasks 2, 4 and 5 (the checked boxes). **Next:** task 2, step 3.
+**Done and tested:** every checked box below. **Next:** the first open box.
 **Date:** 2026-12-31
 
 **Goal:** One command starts all parts of Enclave on your PC, and a page with your approved menu shows that the server runs.
@@ -245,7 +245,7 @@ async def post(app: FastAPI, url: str, body: object) -> httpx2.Response: ...
 
 - [x] **Step 1: Prove that Python 3.14 is right.** Feature 12 needs `zfec`, and that has no ready package for 3.14. It was built and tried in a container: it works.
 - [x] **Step 2: Make the package, the image and the first Compose files.** The image builds. `ruff`, `mypy`, `bandit`, `pip-audit` and `pytest` start in it. Until the first test exists, `mypy` complains about the empty folder `tests`.
-- [ ] **Step 3: Write the failing tests**
+- [x] **Step 3: Write the failing tests.** The files hold a few more cases than this
 
 ```python
 # test_health.py
@@ -284,14 +284,14 @@ def test_a_wrong_setting_stops_the_start(name: str, value: str, monkeypatch: pyt
     assert "geheim" not in str(error.value)
 ```
 
-- [ ] **Step 4: See them fail.** Run: `docker compose run --rm api pytest -q`. Expected: errors with `No module named 'enclave.config'`.
-- [ ] **Step 5: Implement the interfaces**
+- [x] **Step 4: See them fail.** Run: `docker compose run --rm api pytest -q`. Expected: errors with `No module named 'enclave.config'`.
+- [x] **Step 5: Implement the interfaces.** Only `overall` waits for the owner
   - `run_checks` starts all checks at the same time. A check that raises or needs longer than `seconds` counts as `False`
   - `load_settings` turns pydantic's error into `SettingsError` with the names of the settings and what is allowed, never the value
   - `create_app` switches off `docs_url`, `redoc_url` and `openapi_url`, keeps the checks in `app.state.health_checks` and adds the router under `/api/v1`. Later features add their checks here
   - `overall` stays open for the owner, with this hint: "Python has a word that asks if everything in a list is true"
-- [ ] **Step 6: See them pass.** Run: `docker compose run --rm api pytest -q`, then `ruff check .`, `ruff format --check .` and `mypy` the same way. Expected: all green.
-- [ ] **Step 7: Commit:** `Add the server with its health check`
+- [ ] **Step 6: See them pass.** Run: `docker compose run --rm api pytest -q`, then `ruff check .`, `ruff format --check .` and `mypy` the same way. Expected: all green. This was seen with a test answer for `overall`. Until the owner's piece is there, 8 of the 16 tests fail.
+- [ ] **Step 7: Commit the owner's piece:** `Decide when the server is healthy`. The server itself is saved already.
 
 ---
 
