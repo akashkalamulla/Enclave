@@ -49,7 +49,7 @@ These are not in `spec/11-open-questions.md`.
 ## Good to know
 
 - `zfec` (feature 12) has no ready package for Python 3.14, but it builds and works with `gcc` and `libc6-dev` (tried on 2026-12-31). So it needs a build stage in `api/Dockerfile`.
-- Without a secret file, Docker Compose only warns, and Docker makes an empty **folder** with that name. `docker/dev_secrets.py` repairs that. The server must check its secret files itself when it starts (feature 2).
+- Without a secret file, Docker Compose only warns, and Docker makes an empty **folder** with that name. `docker/dev_secrets.py` repairs that. The server checks its secret files itself when it starts.
 - `httpx2` is the maintained continuation of `httpx`. The spec still says `httpx`.
 - `create_app().openapi()` makes the list of all routes, although the server does not show it (tried).
 - This repository uses git's newer id type, SHA-256 (64 characters). GitHub has it since December 2026, still as a preview. A copy made with a plain `git init` has the old type, and the two can't be mixed: use `git clone`.

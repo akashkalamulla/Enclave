@@ -2,7 +2,7 @@
 
 A private vault for your files, stored on your own cloud accounts. Only your browser can read them.
 
-**Now:** feature 1 of 18 is finished. Next comes the backend of the other features, then their screens: [`docs/plans/backend.md`](docs/plans/backend.md). The whole spec is in [`docs/spec/`](docs/spec/00-README.md). Enclave is not ready for real files yet.
+**Now:** feature 1 of 18 is finished, and the backend of feature 2. Next comes the backend of the other features, then their screens: [`docs/plans/backend.md`](docs/plans/backend.md). The whole spec is in [`docs/spec/`](docs/spec/00-README.md). Enclave is not ready for real files yet.
 
 ## First start
 
@@ -39,6 +39,7 @@ Only this PC can reach these addresses.
 | `docker compose ps` | Shows what runs |
 | `docker compose logs -f api` | Shows what a part says, here the server |
 | `docker compose exec postgres psql -U enclave` | Opens the database |
+| `docker compose exec api python tests/try_it.py 2` | Tries feature 2, and says every step in plain words. Without a number it shows what there is |
 | `docker compose down` | Stops everything. The data stays |
 | `docker compose down -v` | Stops everything and deletes the **test data** of the building copy, nothing else |
 
@@ -124,4 +125,7 @@ uv sync --project api --frozen
 | `failed to connect to the docker API` | Start Docker Desktop and wait until it is ready |
 | `port is already allocated` or `ports are not available` | Copy `.env.example` to `.env`, change that number, start again |
 | `secret file ... does not exist` | `docker compose down`, then step 1 of "First start", then start again |
+| `service "db-roles" didn't complete successfully` | `docker compose logs db-roles` says why. If a secret file is missing: `docker compose down`, then step 1 of "First start", then start again |
+| `password authentication failed for user "enclave"` in that log | The file `secrets/postgres_password` is newer than the database. Put the old one back. Or `docker compose down -v`: this deletes the test data, and the next start makes a new database |
+| `service "migrate" didn't complete successfully` | `docker compose logs migrate` says why. `Can't locate revision` means: the database is newer than the code, because you were on a newer branch. Go back to that branch, or delete the test data with `docker compose down -v` |
 | `superuser password is not specified`, but the file is in `secrets/` | An old container still holds the time when the file was missing. `docker compose down`, then start again |

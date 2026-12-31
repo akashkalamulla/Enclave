@@ -173,6 +173,17 @@ async def test_a_database_that_hangs_does_not_hold_a_request_for_ever(
         await engine.dispose()
 
 
+async def test_connecting_has_an_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(db, "CONNECT_SECONDS", 0.2)
+    async with Door("postgres", 5432) as door:
+        door.jam()
+        engine = db.make_engine(database.address("db_app_url", host="127.0.0.1", port=door.port))
+        async with asyncio.timeout(3):
+            with pytest.raises(TimeoutError):
+                await engine.connect()
+        await engine.dispose()
+
+
 async def test_waiting_for_a_free_connection_has_an_end(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(db, "CONNECTIONS", 1)
     monkeypatch.setattr(db, "FREE_CONNECTION_SECONDS", 0.2)

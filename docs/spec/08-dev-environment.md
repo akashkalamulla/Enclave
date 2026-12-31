@@ -18,7 +18,7 @@ enclave/
 ├── .env.example              # copy to .env; non-secret settings only
 ├── secrets/                  # git-ignored secret files, mounted with Compose `secrets:`
 ├── docker/
-│   └── postgres-init/        # creates roles enclave_app, enclave_migrate and the enclave_test DB
+│   └── db-roles.sh           # makes the roles enclave_app, enclave_migrate and the enclave_test DB, at every start (D35)
 ├── docs/
 │   ├── plan.md               # links into the spec
 │   ├── frontend-plan.md      # links into the spec, for the pages
@@ -63,8 +63,8 @@ enclave/
 | File | What | How to create (dev) |
 | --- | --- | --- |
 | `postgres_password` | Admin password of the database | `docker compose run --rm tools python /docker/dev_secrets.py` |
-| `db_app_url` | asyncpg URL for `enclave_app` | Write by hand |
-| `db_migrate_url` | URL for `enclave_migrate` | Write by hand |
+| `db_app_url` | asyncpg URL for `enclave_app` | The same command |
+| `db_migrate_url` | asyncpg URL for `enclave_migrate` | The same command |
 | `redis_url` | Redis URL | Write by hand |
 | `server_master_key` | 32 random bytes (base64) wrapping per-credential data keys | `python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"` |
 | `audit_signing_key` | Ed25519 private key (PEM) | `openssl genpkey -algorithm ed25519` |
