@@ -1,0 +1,53 @@
+[project]
+name = "enclave"
+version = "0.0.0"
+description = "The server of Enclave"
+requires-python = "==3.14.*"
+dependencies = [
+    # Plain fastapi, never fastapi[standard]: that one brings a sender of telemetry
+    "fastapi==0.169.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "structlog==26.1.0",
+    "uvicorn[standard]==0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "bandit==1.9.4",
+    "httpx2==2.18.2",
+    "mypy==2.5.0",
+    "pip-audit==2.10.1",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Bad versions are often found in the first days
+exclude-newer = "3 days"
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src", "tests"]
+mypy_path = ["tests"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["tests"]
+testpaths = ["tests"]

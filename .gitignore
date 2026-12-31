@@ -16,3 +16,6 @@ dist/
 .ruff_cache/
 web/e2e-results/
 .superpowers/
+
+# notes that must not be public
+docs/private/

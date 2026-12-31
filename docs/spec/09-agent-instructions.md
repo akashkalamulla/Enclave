@@ -23,19 +23,19 @@ If something isn't covered, **ask the owner**. Don't invent features, routes or 
 6. **Secrets come from files in `secrets/`**, never from code, git, environment variables or the database.
 7. **Never log** secrets, tokens, cookies, passwords, emails or names.
 8. **No single account loss may lose a file,** except a file whose backup the owner turned off, after the screen said what that means. Every piece or copy of a segment goes to a different account, and at most one of them to MEGA. Every move writes and verifies before it deletes. Only `plan_places` decides where a part goes.
-9. **One feature at a time**, in the order of `07-build-plan.md`. Touch nothing outside the current feature. Everything runs in Docker.
+9. **One feature at a time**, in the order of `07-build-plan.md`: first the backend of all features, then the screens (D31). Touch nothing outside the current feature. Nothing gets into `production` before the owner tested it in `dev` (D32). Everything runs in Docker.
 
 ## 3. Workflow for each feature
 
 1. **Read** the feature in `07-build-plan.md` and every section it references.
 2. **Explain first, in plain words,** before writing code: the logic, how it fits the features already built, and the security reasoning. The owner is learning, so make it a short lesson.
-3. **Propose a plan:** the files to add or change, the migration, the routes (with auth), the screens, and the tests you'll write first. Wait for approval.
+3. **Propose a plan:** the files to add or change, the migration, the routes (with auth), and the tests you'll write first. In the backend round, also compare the routes with the approved screens. Wait for approval.
 4. **Tests first** for anything touching sign-in, crypto, placement or the audit log.
 5. **Build** in small steps. Where the owner asks to learn hands-on, leave small, well-scoped `TODO(human)` pieces with hints instead of writing everything.
-6. **Run** inside Docker: `pytest`, `ruff`, `mypy --strict`, `npm test`, `npm run lint`, `npm run typecheck`, and the feature's Playwright path. Regenerate the API client.
-7. **Verify by hand** with the owner: in the browser, Mailpit, `psql` and on the phone where relevant.
-8. **Walk the owner through it** from the button click to the database row, one file at a time.
-9. **Write `docs/features/NN-name.md`** (template in `07-build-plan.md`) and commit on the feature branch.
+6. **Run** inside Docker the whole list "All checks" in `README.md`.
+7. **Verify by hand** with the owner: with `api/tests/try_it.py`, Mailpit and `psql`, and with the screens in the browser and on the phone.
+8. **Walk the owner through it** from the button click (or the request) to the database row, one file at a time.
+9. **Write `docs/features/NN-name.md`** (template in `07-build-plan.md`) and commit on the feature branch. Then the branch goes to `dev`, and after the owner's test to `production` (D32).
 
 ## 4. Coding standards
 
@@ -144,18 +144,9 @@ React 19 + Vite 8 single-page app. Plan: docs/frontend-plan.md. Designs: docs/de
 - Any crypto change needs known-answer tests in src/crypto/vectors/.
 ```
 
-## 8. Starting prompt template for a feature
+## 8. The text to start a session with
 
-```text
-We're building feature <N> of docs/plan.md: <name>.
-Before any code:
-1. Explain the logic in plain words: <the key mechanism>, and how it fits the features
-   already built (<list>).
-2. List the files you'll add or change, the migration (if any), the API routes with their
-   auth (session / step-up / public), the screens, and the tests you'll write first.
-3. Suggest the small pieces I should write myself to learn this.
-Don't touch anything outside this feature. Check 11-open-questions.md for anything unclear.
-```
+It is in `docs/prompts/`. For the backend round: `docs/prompts/backend.md`, the same text for every feature.
 
 ## 9. If you are Claude Code (optional tips)
 

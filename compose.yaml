@@ -1,0 +1,62 @@
+# What the building copy and the real build share. `docker compose up` adds compose.override.yaml by itself.
+# The name "enclave" is reserved for the real Enclave with the owner's files, so it is not used here.
+name: enclave-dev
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/v1/healthz', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
+  postgres:
+    image: postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    environment:
+      POSTGRES_USER: enclave
+      POSTGRES_DB: enclave
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      # PostgreSQL 18 keeps its data one folder deeper, so the volume is here and not at /data
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # Without -h it says yes too early, while the database is still being set up
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "enclave"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+
+  redis:
+    image: redis:8.8.6-trixie@sha256:31a130963a44952ac344ca5e260334c491e5d69a8f93e38cd1654a2b300be0e1
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+
+volumes:
+  pgdata:
+  redisdata:

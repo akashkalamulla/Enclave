@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** approved by the owner on 2026-12-31, with four changes: the folder `C:\Enclave`, a Python venv, ten general skills, and another Claude account writes the code.
-**Done and tested:** task 1, and the setup steps of tasks 2, 4 and 5 (the checked boxes). **Next:** task 2, step 3.
+**Done and tested:** every checked box below. On GitHub since 2026-12-31: every check is green on Linux too, and one broken test on purpose turned them red.
 **Date:** 2026-12-31
 
 **Goal:** One command starts all parts of Enclave on your PC, and a page with your approved menu shows that the server runs.
@@ -12,7 +12,7 @@
 
 **Tech Stack:** Python 3.14, FastAPI, React 19, Vite 8, TypeScript, Tailwind 4, PostgreSQL 18, Redis 8, Docker Compose, Caddy, Playwright, GitHub Actions
 
-**Spec:** in `docs/spec/`: `07-build-plan.md` (feature 1), `08-dev-environment.md`, `04-backend.md` section 9, `05-frontend.md` sections 7, 9 and 10, `06-ui-screens.md` (Shared app shell), `09-agent-instructions.md`. From `docs/2026-12-28-updates-and-server-design.md` only the rows "from feature 1" in its section 8.
+**Spec:** in `docs/spec/`: `07-build-plan.md` (feature 1), `08-dev-environment.md`, `04-backend.md` section 9, `05-frontend.md` sections 7, 9 and 10, `06-ui-screens.md` (Shared app shell), `09-agent-instructions.md`. From the updates design (in `docs/private/`, not in git) only the rows "from feature 1" in its section 8.
 
 Sections 1 to 6 are for you, the owner. Sections 7 to 11 are for the one who builds it.
 
@@ -70,7 +70,7 @@ flowchart LR
 | --- | --- |
 | While you build | Docker Desktop must run |
 | Tasks 2 and 6 | Your two small pieces (section 4) |
-| Before task 8 | Make the repository on GitHub **private**: Settings, General, at the bottom "Change visibility". On 2026-12-31 it was public. Turn on a passkey or two-step sign-in for your account. When the code is sent there for the first time, a window asks you to sign in |
+| Before task 8 | Turn on a passkey or two-step sign-in for your GitHub account. The repository stays public for now (D32). When the code is sent there for the first time, a window asks you to sign in |
 | At the end | Go through the list in task 8 together |
 
 ---
@@ -100,7 +100,7 @@ I write the test and a hint. You write a few lines, and the test tells you if th
 - every answer and every log line carries the version;
 - the health check shows only "ok" or "not ok" and the version;
 - every unexpected error gets a code like `E-7Q4K`, and never shows a name;
-- the code lives in a private repository on GitHub, and every change is checked there, also as the real, strict build.
+- the code lives in a repository on GitHub (public for now, D32), and every change is checked there, also as the real, strict build.
 
 **Inside**
 
@@ -198,7 +198,7 @@ The test code here is shortened for reading: imports are left out, and `ruff for
 
 ### Task 1: The repository (done)
 
-`C:\Enclave` is a clone of the owner's repository. `main` has the spec, the rules and the skills. Everything else is on the branch `feature/01-docker-stack`.
+`C:\Enclave` is a clone of the owner's repository. The branch `dev` (first called `main`) has the spec, the rules and the skills. Everything else is on the branch `feature/01-docker-stack`.
 
 - [x] Ignore rules, Linux line endings for every text file (`git ls-files --eol` shows no `w/crlf`), and `.dockerignore` as a list of what is allowed
 - [x] The spec in `docs/spec/`, without the old pictures and without the one-file copy
@@ -245,7 +245,7 @@ async def post(app: FastAPI, url: str, body: object) -> httpx2.Response: ...
 
 - [x] **Step 1: Prove that Python 3.14 is right.** Feature 12 needs `zfec`, and that has no ready package for 3.14. It was built and tried in a container: it works.
 - [x] **Step 2: Make the package, the image and the first Compose files.** The image builds. `ruff`, `mypy`, `bandit`, `pip-audit` and `pytest` start in it. Until the first test exists, `mypy` complains about the empty folder `tests`.
-- [ ] **Step 3: Write the failing tests**
+- [x] **Step 3: Write the failing tests.** The files hold a few more cases than this
 
 ```python
 # test_health.py
@@ -284,14 +284,14 @@ def test_a_wrong_setting_stops_the_start(name: str, value: str, monkeypatch: pyt
     assert "geheim" not in str(error.value)
 ```
 
-- [ ] **Step 4: See them fail.** Run: `docker compose run --rm api pytest -q`. Expected: errors with `No module named 'enclave.config'`.
-- [ ] **Step 5: Implement the interfaces**
+- [x] **Step 4: See them fail.** Run: `docker compose run --rm api pytest -q`. Expected: errors with `No module named 'enclave.config'`.
+- [x] **Step 5: Implement the interfaces.** Only `overall` waits for the owner
   - `run_checks` starts all checks at the same time. A check that raises or needs longer than `seconds` counts as `False`
   - `load_settings` turns pydantic's error into `SettingsError` with the names of the settings and what is allowed, never the value
   - `create_app` switches off `docs_url`, `redoc_url` and `openapi_url`, keeps the checks in `app.state.health_checks` and adds the router under `/api/v1`. Later features add their checks here
   - `overall` stays open for the owner, with this hint: "Python has a word that asks if everything in a list is true"
-- [ ] **Step 6: See them pass.** Run: `docker compose run --rm api pytest -q`, then `ruff check .`, `ruff format --check .` and `mypy` the same way. Expected: all green.
-- [ ] **Step 7: Commit:** `Add the server with its health check`
+- [x] **Step 6: See them pass.** Run: `docker compose run --rm api pytest -q`, then `ruff check .`, `ruff format --check .` and `mypy` the same way. Expected: all green. This was seen with a test answer for `overall`. Until the owner's piece is there, 8 of the 16 tests fail.
+- [x] **Step 7: Commit the owner's piece:** `Decide when the server is healthy`. The server itself is saved already.
 
 ---
 
@@ -338,7 +338,7 @@ class AnswerMiddleware:
 
 Every answer has the headers `X-Enclave-Version` and `Cache-Control: no-store`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # test_errors.py
@@ -398,8 +398,8 @@ async def test_a_good_health_check_is_quiet(capsys: pytest.CaptureFixture[str]) 
     assert capsys.readouterr().out == ""
 ```
 
-- [ ] **Step 2: See them fail.** Run: `docker compose run --rm api pytest -q`. Expected: `No module named 'enclave.errors'`.
-- [ ] **Step 3: Implement**
+- [x] **Step 2: See them fail.** Run: `docker compose run --rm api pytest -q`. Expected: `No module named 'enclave.errors'`.
+- [x] **Step 3: Implement**
   - The code of a bug comes from its type and its place, not from its text or line. So the same bug keeps its code in the next version:
 
 ```python
@@ -413,8 +413,8 @@ ref = "E-" + "".join(ALPHABET[(number >> shift) & 31] for shift in (15, 10, 5, 0
   - One line `request` for each request: a random `request` id, `method`, `route`, `status`, `ms`. The route is the pattern in `scope["route"].path`, never the real address. For a route from a router it has no `/api/v1` in front (FastAPI since 0.137). Without a route it is `null`. A health check that is ok writes no line
   - The guest list: a field that is not in `SAFE_FIELDS` is dropped, and its name goes into `hidden`, sorted. An own event must look like `piece_stored` (`^[a-z][a-z0-9_]*$`), or it becomes `hidden_text`. A message of another library becomes `library_message` with the library's name in `place`. Only `uvicorn.error` keeps its text, and it goes through the same pipe
   - `prod`: one JSON object for each line, no traceback. `dev`: coloured lines, and the full traceback of a bug, because there is only test data
-- [ ] **Step 4: See them pass.** Run: `docker compose run --rm api pytest -q`, `ruff check .`, `ruff format --check .`, `mypy`. Expected: all green.
-- [ ] **Step 5: Commit:** `Give every error a code and keep names out of the log`
+- [x] **Step 4: See them pass.** Run: `docker compose run --rm api pytest -q`, `ruff check .`, `ruff format --check .`, `mypy`. Expected: all green.
+- [x] **Step 5: Commit:** `Give every error a code and keep names out of the log`
 
 ---
 
@@ -439,12 +439,12 @@ ref = "E-" + "".join(ALPHABET[(number >> shift) & 31] for shift in (15, 10, 5, 0
 - [x] **Step 1: Write the failing tests** for both scripts. They use `unittest`, because the `tools` image has no packages.
 - [x] **Step 2: Write both scripts.** 11 tests pass. A new secret file gets its name into `NAMES` in `dev_secrets.py`.
 - [x] **Step 3: Write the services of the table.** Every port on the PC comes from a setting with a default (`.env.example`).
-- [ ] **Step 4: Start it together with the server**
+- [x] **Step 4: Start it together with the server**
 
   Run: `docker compose up --build -d --wait api mailpit`, then `docker compose ps`
   Expected: `api`, `postgres`, `redis` and `mailpit` are `healthy`.
 
-- [ ] **Step 5: Check what must hold.** The first four were checked on 2026-12-31. The last one needs the server
+- [x] **Step 5: Check what must hold.** The first four were checked on 2026-12-31. The last one needs the server
 
 | Do | Seen or expected |
 | --- | --- |
@@ -454,8 +454,8 @@ ref = "E-" + "".join(ALPHABET[(number >> shift) & 31] for shift in (15, 10, 5, 0
 | Make a table, `docker compose down`, start again | seen: the table is still there |
 | Change a text in `health.py` and save | expected: `docker compose logs api` shows a reload within 3 seconds |
 
-- [ ] **Step 6: Bring `README.md` up to date.** The first start is now 2 commands with `docker compose up`, and the server's commands from `docs/spec/08-dev-environment.md` section 4 join the list.
-- [ ] **Step 7: Commit:** `Start database, queue, test mailbox and server with one command`
+- [x] **Step 6: Bring `README.md` up to date.** The first start is now 2 commands with `docker compose up`, and the server's commands from `docs/spec/08-dev-environment.md` section 4 join the list.
+- [x] **Step 7: Commit:** `Start database, queue, test mailbox and server with one command`
 
 ---
 
@@ -497,7 +497,7 @@ The numbers behind the approved pictures `SideMenu`, `TopBar` and `Files`. All o
 | Top bar | glass, padding 10, corner 20. Search 44 high, corner 12, `rgba(3,6,16,.5)`. Alert dot 8 px, `#fb7185` |
 
 - [x] **Step 1: Make the package and the container.** The packages install in Docker, Vite answers at `http://localhost:5173`, `/api` goes to the server, and `npm run typecheck` is clean. `docker-dev.sh` installs the packages again only when `package-lock.json` has changed: tried with a restart (no) and a changed file with `up --build` (yes).
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 ```tsx
 test('the menu has the entries of the picture, in this order', () => {
@@ -532,14 +532,14 @@ test.each([
 
   Run: `docker compose up -d web` (without `--wait`: there is no page yet, so `web` is not healthy), then `docker compose exec web npm test`. Expected: it fails, because `./SideMenu` does not exist.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
   - `tokens.css` holds every value of `05-frontend.md` section 7 and of the table above in one `@theme` block. It starts with `--color-*: initial`, so Tailwind's own colours don't exist. The fonts are `Inter Variable`, `Space Grotesk Variable` and `JetBrains Mono Variable`
   - Glass is `rgba(17,23,40,.55)` with `blur(25px) saturate(140%)`, and solid `rgba(17,23,40,.92)` where a browser can't blur
   - Icons come from `lucide-react`, only the logo is our own
   - An entry without a page is `<a role="link" aria-disabled="true">` without an address
   - ESLint: `strictTypeChecked` of typescript-eslint, the React hooks rules, and the bans of the test. In tests, `!` is allowed. The rule that features never import each other comes with the first feature folder, in feature 3
-- [ ] **Step 4: See them pass.** Run: `docker compose exec web npm test`, `npm run lint`, `npm run typecheck`. Expected: all green.
-- [ ] **Step 5: Check it by hand,** after `docker compose up -d --wait`: now all 5 parts are healthy
+- [x] **Step 4: See them pass.** Run: `docker compose exec web npm test`, `npm run lint`, `npm run typecheck`. Expected: all green.
+- [x] **Step 5: Check it by hand,** after `docker compose up -d --wait`: now all 5 parts are healthy
 
 | Do | Expected |
 | --- | --- |
@@ -548,7 +548,7 @@ test.each([
 | `curl.exe -i --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGVzdHRlc3R0ZXN0dGVzdA==" http://localhost:5173/api/v1/ws` | `403` from the API. There is no such route yet, but the call got through the proxy |
 | Change a word in `SideMenu.tsx` and save | The page shows it without a reload |
 
-- [ ] **Step 6: Commit:** `Add the page with the approved menu and top bar`
+- [x] **Step 6: Commit:** `Add the page with the approved menu and top bar`
 
 ---
 
@@ -581,7 +581,7 @@ export function ServerCard(): React.JSX.Element;
 | 503 with `status` "not ok" | `not-ready` | "Not ready", warn, orange | "Version dev. One of its parts has a problem." |
 | anything else, an error, or nothing for 3 seconds | `no-answer` | "No answer", bad, rose | "This page works, but the server behind it does not answer." |
 
-- [ ] **Step 1: Write the failing tests** with a fake clock and a fake `fetch`. `answer(status, body)` makes a `Response`, `pass(ms)` moves the clock inside `act`
+- [x] **Step 1: Write the failing tests** with a fake clock and a fake `fetch`. `answer(status, body)` makes a `Response`, `pass(ms)` moves the clock inside `act`
 
 ```tsx
 test.each([
@@ -626,14 +626,14 @@ test('it stops asking when the page is left', async () => {
 
   `badge.test.ts` checks the four rows of the table. `ServerCard.test.tsx` checks title, badge and line for `up` and `no-answer`.
 
-- [ ] **Step 2: See them fail.** Run: `docker compose exec web npm test`. Expected: `./use-health` does not exist.
-- [ ] **Step 3: Implement**
+- [x] **Step 2: See them fail.** Run: `docker compose exec web npm test`. Expected: `./use-health` does not exist.
+- [x] **Step 3: Implement**
   - `useHealth` asks with `fetch('/api/v1/healthz', { cache: 'no-store', signal })` and gives up with an `AbortController` and `setTimeout`. The fake clock can't move `AbortSignal.timeout`. This is the only hand-written `fetch`: feature 2 replaces it with the generated client
   - `badgeFor` stays open for the owner, with this hint: "One `switch` with four cases. The table is in the test"
   - `main.tsx` shows `<Shell trail="Vault › All files" title="All files"><ServerCard /></Shell>`. The card looks like the picture in section 1
-- [ ] **Step 4: See them pass.** Run: `docker compose exec web npm test`, `npm run lint`, `npm run typecheck`. Expected: all green.
-- [ ] **Step 5: Try it.** `docker compose stop api`: the card says "No answer" after 13 seconds at most. `docker compose start api`: it says "Running" again without a reload.
-- [ ] **Step 6: Commit:** `Show on the page if the server runs`
+- [x] **Step 4: See them pass.** Run: `docker compose exec web npm test`, `npm run lint`, `npm run typecheck`. Expected: all green.
+- [x] **Step 5: Try it.** `docker compose stop api`: the card says "No answer" after 13 seconds at most. `docker compose start api`: it says "Running" again without a reload.
+- [x] **Step 6: Commit:** `Show on the page if the server runs`
 
 ---
 
@@ -670,7 +670,7 @@ Headers on every answer: `Strict-Transport-Security: max-age=31536000`, `Cross-O
 default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'
 ```
 
-- [ ] **Step 1: Write the failing test `web/e2e/shell.spec.ts`**
+- [x] **Step 1: Write the failing test `web/e2e/shell.spec.ts`**
 
 ```ts
 test('the page works under the strict rules', async ({ page, baseURL }) => {
@@ -715,14 +715,14 @@ test('the web server answers as decided', async ({ request }) => {
 });
 ```
 
-- [ ] **Step 2: See it fail.** Run: `docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e`. Expected: there is no `compose.prod.yaml` yet.
-- [ ] **Step 3: Implement the tables above.** If axe can't run under the strict CSP, only the test "everybody can use it" may use `bypassCSP`.
-- [ ] **Step 4: See it pass**
+- [x] **Step 2: See it fail.** Run: `docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e`. Expected: there is no `compose.prod.yaml` yet.
+- [x] **Step 3: Implement the tables above.** If axe can't run under the strict CSP, only the test "everybody can use it" may use `bypassCSP`.
+- [x] **Step 4: See it pass**
 
   Run: `docker compose -f compose.yaml -f compose.prod.yaml up --build -d --wait`, then `docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e`
   Expected: 3 passed.
 
-- [ ] **Step 5: Check the rest**
+- [x] **Step 5: Check the rest**
 
 | Do | Expected |
 | --- | --- |
@@ -732,7 +732,7 @@ test('the web server answers as decided', async ({ request }) => {
 | Compare `SideMenu.png` and `TopBar.png` in `web/e2e-results/` with the same names in `docs/spec/design/` | same look |
 | `docker compose -f compose.yaml -f compose.prod.yaml down -v`, then `docker volume ls` | only the volumes of `enclave-check` are gone. Those of `enclave-dev` and of the other projects are still there |
 
-- [ ] **Step 6: Commit:** `Build the real version and test it under the strict page rules`
+- [x] **Step 6: Commit:** `Build the real version and test it under the strict page rules`
 
 ---
 
@@ -746,7 +746,7 @@ test('the web server answers as decided', async ({ request }) => {
 - Consumes: all commands of the tasks before
 - Produces: the check `checks` on every push
 
-- [ ] **Step 1: Write `checks.yml`**
+- [x] **Step 1: Write `checks.yml`**
   - It runs on every push, once a week and by hand. Not on `pull_request` too: everything would run twice and use the free minutes twice
   - `permissions: contents: read`, `runs-on: ubuntu-26.04`, `timeout-minutes: 20`, an older run of the same branch is stopped. Checkout with `persist-credentials: false`. No secrets are stored at GitHub
   - `web/e2e-results/` is kept for 7 days when something failed
@@ -773,14 +773,13 @@ docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e
 docker compose -f compose.yaml -f compose.prod.yaml down -v
 ```
 
-- [ ] **Step 2: Write `dependabot.yml`:** once a week, `cooldown: default-days: 3`, small updates in one group for each kind: `uv` in `/api`, `npm` in `/web`, `docker` in `/api` and `/web`, `docker-compose` and `github-actions` in `/`.
-- [ ] **Step 3: Run the whole list on the PC.** Expected: every command ends with 0.
-- [ ] **Step 4: Write `docs/features/01-docker-stack.md`** with the template of `07-build-plan.md`. It also names everything that differs from the spec (section 5 of this plan). Commit: `Check every change on GitHub, and add the note for feature 1`.
-- [ ] **Step 5: Go through it with the owner**
+- [x] **Step 2: Write `dependabot.yml`:** once a week, `cooldown: default-days: 3`, small updates in one group for each kind: `uv` in `/api`, `npm` in `/web`, `docker` in `/api` and `/web`, `docker-compose` and `github-actions` in `/`.
+- [x] **Step 3: Run the whole list on the PC.** Expected: every command ends with 0.
+- [x] **Step 4: Write `docs/features/01-docker-stack.md`** with the template of `07-build-plan.md`. It also names everything that differs from the spec (section 5 of this plan). Commit: `Check every change on GitHub, and add the note for feature 1`.
+- [x] **Step 5: Go through it with the owner** (2026-12-31: the owner looked at the page and is fine with it)
   - `docker compose up`, open the page, the card says "Running"
   - compare the menu and the top bar with the approved pictures
   - stop the server and start it again, and watch the card
   - change "Private cloud vault" in the code, save, look, change it back
   - press Tab: a teal ring shows where you are
   - open the test mailbox
-- [ ] **Step 6: Send it to GitHub, after the owner's yes.** First make sure that the repository is private: `curl.exe -s -o NUL -w "%{http_code}" https://github.com/akashkalamulla/Enclave` prints `404` for a private one and `200` for a public one. With `200`, stop and tell the owner. Then push `main` and the branch, and wait for the green tick. To prove that the checks really check, push one broken test on a second branch, see the red cross, and delete that branch. Then the owner merges the pull request. In a free private repository GitHub can't block a merge with a red cross, so the rule is ours: never merge a red one.

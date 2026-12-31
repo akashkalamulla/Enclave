@@ -1,0 +1,62 @@
+# Every check of Enclave. The same list is in README.md under "All checks", so it runs on the PC too.
+name: checks
+
+on:
+  # Not on pull_request too: everything would run twice
+  push:
+  schedule:
+    # Monday morning in Sri Lanka. New holes in other people's code are found without a push
+    - cron: "30 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The building copy
+      - run: docker compose run --rm tools python /docker/dev_secrets.py
+      - run: docker compose up --build -d --wait
+      - run: docker compose run --rm tools python -m unittest discover -s /docker
+      - run: docker compose --profile "*" config --format json | docker compose run --rm -T tools python /docker/check_compose.py
+      - run: docker compose exec -T api ruff check .
+      - run: docker compose exec -T api ruff format --check .
+      - run: docker compose exec -T api mypy
+      - run: docker compose exec -T api bandit -q -r src
+      - run: docker compose exec -T api pip-audit --skip-editable
+      - run: docker compose exec -T api pytest -q
+      - run: docker compose exec -T web npm run lint
+      - run: docker compose exec -T web npm run typecheck
+      - run: docker compose exec -T web npm test
+      - run: docker compose exec -T web npm audit --omit=dev
+      - run: docker compose down
+
+      # The real, strict build
+      - run: docker compose -f compose.yaml -f compose.prod.yaml up --build -d --wait
+      - run: docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e
+      - run: docker compose -f compose.yaml -f compose.prod.yaml down -v
+
+      - name: Show the logs of what still runs
+        if: failure()
+        run: |
+          docker compose logs --tail 100
+          docker compose -f compose.yaml -f compose.prod.yaml logs --tail 100
+      - name: Keep the pictures of the robot browser
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results
+          path: web/e2e-results/
+          retention-days: 7
+          if-no-files-found: ignore
