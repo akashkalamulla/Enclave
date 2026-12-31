@@ -1,5 +1,7 @@
 # Once a week GitHub looks for new versions of other people's code and makes a pull request.
 # Bad versions are often found in the first days, so nothing younger than 3 days comes in.
+# "ignore" hides big versions, but only of programs that docker/big_updates.py looks up and writes into the log (D33).
+# A big version of everything else comes as a pull request of its own. Never merge it without the owner's yes.
 # The Playwright image in web/Dockerfile and "@playwright/test" must always change together.
 version: 2
 updates:
@@ -7,6 +9,8 @@ updates:
     directory: /api
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
     groups:
       python-small: { update-types: [minor, patch] }
 
@@ -14,6 +18,8 @@ updates:
     directory: /web
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
     groups:
       npm-small: { update-types: [minor, patch] }
 
@@ -21,6 +27,12 @@ updates:
     directories: [/api, /web]
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
+    ignore:
+      # For Python, 3.14 to 3.15 is a big step too
+      - { dependency-name: "python", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "postgres", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "redis", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "node", update-types: ["version-update:semver-major"] }
     groups:
       docker-small: { update-types: [minor, patch] }
 
@@ -28,6 +40,12 @@ updates:
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
+    ignore:
+      # For Python, 3.14 to 3.15 is a big step too
+      - { dependency-name: "python", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: "postgres", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "redis", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "node", update-types: ["version-update:semver-major"] }
     groups:
       compose-small: { update-types: [minor, patch] }
 

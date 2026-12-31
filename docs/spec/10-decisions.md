@@ -204,3 +204,41 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
 - Plain `git merge --no-ff`, no pull requests: only one person works here. The branches stay, so everybody sees what belongs to which feature.
 - Until Gate 4, `production` is only a branch with tested code. The real Enclave with the owner's files does not exist yet.
 - **The repository stays public for now.** Everybody can read the code, the documents and every old version of them. So secrets, email addresses, names of other projects and details about the owner's PC stay out. Commits carry GitHub's private email address. Notes that must not be public are in `docs/private/`, which git ignores.
+
+## D33 · Updates of other people's programs
+
+- **Context:** Enclave uses more than 40 programs of other people. If their updates wait too long, holes stay open, and one day a big step disturbs the owner's daily work. If they come in by themselves, they can break Enclave or lose data.
+- **Decision (owner, 2026-12-31):** small updates reach production regularly. Big ones never come in by themselves, but the owner hears about them and sees them in a log.
+- **What is big:** a new first number (PostgreSQL 18 to 19). For Python also a new second number (3.14 to 3.15).
+- **Small updates.** The robot (Dependabot) suggests them once a week, never younger than 3 days.
+  - All open ones go together on one branch, `fix/updates-YYYY-MM-DD`, and then the way of D32: all checks, `dev`, the owner's test, the owner's yes, `production`.
+  - **When:** before each new feature, and also when a reminder arrives in the log. When Enclave is live and no feature is being built, at least once a month.
+  - The Playwright image in `web/Dockerfile` and `@playwright/test` change together.
+  - A red one stays out, and the owner hears why.
+- **Big updates** are planned like a feature, with their own branch and plan. Nobody merges one without the owner's yes, also when it is green. The checks start with an empty database, so they can't see that the data of PostgreSQL 18 does not move to 19 by itself.
+- **The log** is the issues on GitHub with the label `big-update`, one open issue for each program. The job "big updates" (`.github/workflows/big-updates.yml`, `docker/big_updates.py`) fills it once a week, and by hand.
+  - It covers Python, PostgreSQL, Redis, Node, and the direct packages in `api/pyproject.toml` and `web/package.json`. The robot hides big versions of exactly these. A big version of everything else comes as a suggestion of the robot: Caddy, Mailpit, `uv`, the Playwright image and the steps on GitHub.
+  - It reminds the owner 90 and 30 days before the repairs for our version end, and when they have ended. This also counts when a small update is enough.
+  - It turns red when a list does not answer. It never says "all fine" without an answer.
+  - **An issue stays open until its update is in production.** Then the owner closes it. An issue that is closed too early comes again. Never write "closes #6" in a commit: GitHub would close the issue when the commit reaches `dev`.
+- **Cost:** a new program in a Compose file or a Dockerfile must be added to the script and to the robot's filter, or it stays a suggestion of the robot.
+
+## D34 · The skills are part of every feature
+
+- **Context:** the skills in `.claude/skills/` hold the advice of well-known books. Until now they were only an offer, and nobody could see if they were used.
+- **Decision (owner, 2026-12-31):** in every feature, load the skill with the Skill tool **before** the step that it belongs to, and follow it. This spec and the owner's decisions win when a skill says something else.
+
+| Step | Skills |
+| --- | --- |
+| Plan | `software-design-philosophy`, `clean-architecture` |
+| Plan has new terms and rules (accounts, folders, shares) | `domain-driven-design` |
+| Plan has tables, jobs, uploads or moves | `data-intensive-systems` |
+| Plan talks to another service (Google, MEGA, mail, Redis) | `production-readiness` |
+| Plan has uploads, streaming or live messages | `web-network-performance` |
+| Code | `clean-code` |
+| Change of code that is hard to change | `refactoring-code-smells`; without tests: `legacy-code-change` |
+| Before the push | `clean-code` again, as a review of the whole branch |
+| Gates 1, 2, 3 and 4 | `software-quality-playbook`, over everything built so far |
+
+- **If the account has the superpowers skills,** these are part of the rule too: `writing-plans`, `test-driven-development`, `executing-plans`, `systematic-debugging`, `verification-before-completion`.
+- **So that the owner can see it:** every feature plan and every note in `docs/features/` has a part "Skills". It names each skill that was used, and one thing that it changed.

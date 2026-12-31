@@ -1,0 +1,32 @@
+# Looks once a week for big new versions of other people's programs, and for the end of their repairs (D33).
+# What it finds becomes an issue with the label "big-update". Red means: a list or GitHub did not answer.
+# By hand: on GitHub, "Actions", "big updates", "Run workflow".
+name: big updates
+
+on:
+  schedule:
+    # Monday morning in Sri Lanka. Not at a full hour: then everybody's jobs start, and GitHub drops some
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# Two runs at the same time could open the same issue twice
+concurrency:
+  group: big-updates
+
+jobs:
+  log:
+    runs-on: ubuntu-26.04
+    # Enough time for the other lists when one of them hangs for each of its packages
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 docker/big_updates.py
+        env:
+          # GitHub makes it for this run only, and it can do nothing but the two permissions above
+          GITHUB_TOKEN: ${{ github.token }}

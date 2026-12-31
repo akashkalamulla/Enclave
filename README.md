@@ -49,6 +49,7 @@ When you save a file, the server and the page take it in by themselves.
 | Branch | What is in it |
 | --- | --- |
 | `backend/02-database` and so on | One feature, while it is being built |
+| `fix/updates-2027-01-15` and so on | A repair, or the small updates |
 | `dev` | Finished features with green checks. You test here |
 | `production` | Only what you tested in `dev` and said yes to |
 
@@ -58,6 +59,14 @@ To test `dev` on this PC, when nobody works on another branch:
 git switch dev
 docker compose up --build -d --wait
 ```
+
+## Updates of other people's programs
+
+- **Small ones:** GitHub's robot (Dependabot) suggests them every week. They come in together before each new feature: on a branch, then `dev`, your test, `production`.
+- **Big ones** never come in by themselves. A job looks for them every Monday and writes them into the [log](https://github.com/akashkalamulla/Enclave/issues?q=label%3Abig-update). It also reminds you before the repairs for our version end. Close an issue only when its update is in `production`.
+- **Look now:** on GitHub, "Actions", "big updates" on the left, "Run workflow". Red means that a list did not answer. Then try again later.
+
+The whole rule is D33 in [`10-decisions.md`](docs/spec/10-decisions.md).
 
 ## All checks
 
