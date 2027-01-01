@@ -109,7 +109,8 @@ class Wanted(Input):
 
 class EntryBody(BaseModel):
     """The words are plain texts here. Somebody who changed the log can write anything into it,
-    and then the page must still open."""
+    and with most of it the page still opens. Not with all of it: an impossible time, for example,
+    gives an error 500. See the known limits in docs/features/04-audit-log.md."""
 
     model_config = ConfigDict(from_attributes=True)
 

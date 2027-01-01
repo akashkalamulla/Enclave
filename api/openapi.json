@@ -741,7 +741,7 @@
           "hash"
         ],
         "title": "EntryBody",
-        "description": "The words are plain texts here. Somebody who changed the log can write anything into it,\nand then the page must still open."
+        "description": "The words are plain texts here. Somebody who changed the log can write anything into it,\nand with most of it the page still opens. Not with all of it: an impossible time, for example,\ngives an error 500. See the known limits in docs/features/04-audit-log.md."
       },
       "ErrorBody": {
         "properties": {
