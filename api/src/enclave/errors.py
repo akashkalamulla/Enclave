@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException
 # No I, L, O, U: easy to read out loud
 _ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
-_CODES = {404: "not_found", 405: "method_not_allowed"}
+_CODES = {404: "not_found", 405: "method_not_allowed", 503: "busy"}
 
 # It catches every bug, so it is part of every traceback and never the place of the bug
 _CATCHER = "enclave.middleware"
@@ -30,6 +30,13 @@ class Refused(Exception):
         super().__init__(code)
         self.status = status
         self.code = code
+
+
+class Busy(HTTPException):
+    """The server has too much to do. The browser may ask again after two seconds."""
+
+    def __init__(self) -> None:
+        super().__init__(503, headers={"Retry-After": "2"})
 
 
 class FieldError(BaseModel):

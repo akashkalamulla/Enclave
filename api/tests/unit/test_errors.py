@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.types import Message, Receive, Scope, Send
 
 from enclave import health
-from enclave.errors import error_place, error_ref
+from enclave.errors import Busy, error_place, error_ref
 from enclave.logs import configure_logging
 from enclave.main import create_app
 from enclave.middleware import AnswerMiddleware
@@ -60,6 +60,10 @@ async def test_known_errors_have_the_same_shape() -> None:
     async def teapot() -> None:
         raise HTTPException(418, "no tea for holiday.jpg")
 
+    @app.get("/api/v1/queue")
+    async def queue() -> None:
+        raise Busy
+
     missing = await get(app, "/api/v1/nothing")
     assert (missing.status_code, missing.json()) == (404, {"code": "not_found"})
     assert (missing.headers["x-enclave-version"], missing.headers["cache-control"]) == ("0.1.0", "no-store")
@@ -70,6 +74,10 @@ async def test_known_errors_have_the_same_shape() -> None:
 
     other = await get(app, "/api/v1/teapot")
     assert (other.status_code, other.json()) == (418, {"code": "http_error"})
+
+    busy = await get(app, "/api/v1/queue")
+    assert (busy.status_code, busy.json()) == (503, {"code": "busy"})
+    assert busy.headers["retry-after"] == "2"
 
     wrong = await post(app, "/api/v1/size", {"size": "holiday.jpg"})
     assert (wrong.status_code, wrong.json()) == (

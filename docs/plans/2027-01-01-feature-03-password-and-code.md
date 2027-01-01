@@ -183,8 +183,8 @@ Format 1: `0x01`, nonce (12), the locked data key (48), nonce (12), the locked s
 
 **Produces:** `Busy` in `errors.py` (503 `busy`, `Retry-After: 2`), `app.state.passwords: Passwords` with `async hash(text: SecretStr) -> str`, `async fits(text: SecretStr, hashed: str) -> bool`, `async hash_like(text: SecretStr, example: str) -> str` (the same salt and strength as the example, for the recovery codes)
 
-- [ ] **Step 1: Tests first.** Right and wrong. The hash says 64 MiB, 3 passes, 4 lanes. `é` typed on a Mac and on Windows is the same password. While 10 wait, a small task of the same server runs on. Never more than 2 at the same time. Number 23 gets `Busy` at once.
-- [ ] **Step 2:** Two threads of its own, and a counter for the line. See them pass, commit.
+- [x] **Step 1: Tests first.** Right and wrong. The hash says 64 MiB, 3 passes, 4 lanes. `é` typed on a Mac and on Windows is the same password. While 10 wait, a small task of the same server runs on. Never more than 2 at the same time. Number 23 gets `Busy` at once.
+- [x] **Step 2:** Two threads of its own, and a counter for the line. See them pass, commit.
 
 ### Task 4: The code from the app
 

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from enclave import health
+from enclave.auth.passwords import Passwords
 from enclave.config import Settings, load_settings
 from enclave.db import database_answers, make_engine
 from enclave.errors import install_error_handlers
@@ -20,16 +21,19 @@ def create_app(settings: Settings | None = None, checks: Sequence[health.Check] 
     settings = load_settings() if settings is None else settings
     configure_logging(settings)
     engine = make_engine(settings.db_app_url)
+    passwords = Passwords()
 
     @asynccontextmanager
     async def close_at_the_end(app: FastAPI) -> AsyncIterator[None]:
         yield
         await engine.dispose()
+        passwords.close()
 
     # Off: the pages that list every address of the server. They would help an attacker
     app = FastAPI(title="Enclave", docs_url=None, redoc_url=None, openapi_url=None, lifespan=close_at_the_end)
     app.state.settings = settings
     app.state.server_key = ServerKey(settings.server_master_key)
+    app.state.passwords = passwords
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.health_checks = [database_answers(engine)] if checks is None else list(checks)
     install_error_handlers(app)
