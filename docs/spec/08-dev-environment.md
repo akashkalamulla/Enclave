@@ -40,7 +40,7 @@ enclave/
 | Service | In development | In production |
 | --- | --- | --- |
 | `api` | FastAPI with auto-reload; `./api/src` mounted in; port 8000 internal | `prod` image target, non-root, read-only filesystem |
-| `worker` | Same image as `api`, runs the Taskiq worker and the clock for timed jobs (from feature 5). When it dies, Docker starts it again (`restart: on-failure`) | Same |
+| `worker` | Same image as `api`, runs the Taskiq worker and the clock for timed jobs (from feature 5). When it dies, Docker starts it again (`restart: on-failure`) | `prod` image target, like `api`. `on-failure` is not enough here: after a restart of the PC or of Docker, it stays off. Each part needs a rule for that (feature 18) |
 | `web` | Vite dev server on `http://localhost:5173`; `./web` mounted, `node_modules` in a named volume | No service: Caddy serves the static build |
 | `postgres` | Port 5434 bound to `127.0.0.1` only (for `psql` and GUI tools). Other programs on the owner's PC use 5432 and 5433 | Internal network only, data on an encrypted disk |
 | `redis` | Port 6380 bound to `127.0.0.1` only. Another project on the owner's PC uses 6379. It has a password (`docker/redis.sh`) | Internal only, with a password; append-only file on so queued jobs survive restarts |

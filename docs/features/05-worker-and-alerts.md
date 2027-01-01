@@ -99,7 +99,11 @@ Enclave has a second program now, the worker. It does what no request should wai
    docker compose logs --tail 2 worker
    ```
 
-6. Switch Redis off, and start the command of step 2 again. It says WRONG at the page that listens, and stops there. That is right: without Redis, nobody can tell an open page that something has happened. But both emails up to this point have come. The lines in `{ }` are the log: each part says once that Redis is gone.
+6. Switch Redis off, and start the command of step 2 again. It ends with "2 things came out wrong", and that is right:
+   - The first one is the page that listens. Without Redis, nobody can tell an open page that something has happened. The story stops there.
+   - The second one is "No other email has come". One did: the email about the wrong password. Without Redis it comes some seconds later, and the story no longer waits for it. So both emails up to this point are in the mailbox.
+
+   The lines in `{ }` are the log: each part says once that Redis is gone.
 
    ```powershell
    docker compose stop redis
@@ -112,6 +116,7 @@ Enclave has a second program now, the worker. It does what no request should wai
 - **server (593 new, 1068 together):** each part switched off, and a Redis and a mail server that are slow or never answer; 11 tries in a row while the mail server takes its time: one email; every text of every email; each kind of entry with its switch on and off; two workers at the same moment; a worker that is killed in the middle; a job that was missed, hangs, fails, or does not want to stop; 2 clocks that start the same job; the live line with a wrong address of the page, after signing out, after the tripwire, and with a page that does not read; that your address gets into no log and no other table, and that only a number, a word and yes or no get into Redis; the try-it command, also with a worker that sends nothing.
 - **Docker helpers (7 new, 70 together):** who may have which secret, that Docker starts a dead worker again, that the address of the page follows its port.
 - **240 rules were broken on purpose, one after another.** 238 were noticed. The other two make no difference.
+- **By hand, with the real worker (2027-01-01):** it was killed six times while it was sending, the hard way (SIGKILL), and Docker started it again each time. All 7 alerts arrived, 4 of them twice, none more often.
 
 All commands are in `README.md` under "All checks".
 

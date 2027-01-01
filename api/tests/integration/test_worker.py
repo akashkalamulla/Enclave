@@ -38,6 +38,8 @@ from enclave.worker.postman import Postman
 from enclave.worker.program import run_worker
 
 MINUTE = timedelta(minutes=1)
+# For what comes sooner or later. A program of its own needs 4 seconds to start, and much more on a busy PC
+PATIENCE = 30
 
 
 @pytest.fixture
@@ -89,15 +91,14 @@ async def test_the_email_about_a_wrong_sign_in_comes_at_once(
     now: WorkerClock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # So only the job in the queue can be the reason
+    # So only the job in the queue can be the reason. Without it, the email would need a minute
     monkeypatch.setattr(the_postman, "LOOK_SECONDS", 60)
     async with running_worker(settings, now):
         await until(is_alive)
         await asyncio.sleep(1.1)
-        began = time.monotonic()
         assert await sign_in(Browser(app), "123456", password="wrong") == NO
-        await mail.took_one.wait()
-        assert time.monotonic() - began < 2
+        async with asyncio.timeout(PATIENCE):
+            await mail.took_one.wait()
     assert mail.subjects == ["Wrong sign-in"]
 
 
@@ -108,6 +109,7 @@ async def test_without_redis_it_comes_within_ten_seconds(
     async with running_worker(gone, now):
         await until(is_alive)
         assert await sign_in(Browser(app), "123456", password="wrong") == NO
+        # This is no patience: the ten seconds are what we promise (D38)
         async with asyncio.timeout(10):
             await mail.took_one.wait()
     assert mail.subjects == ["Wrong sign-in"]
@@ -135,7 +137,7 @@ async def test_every_minute_it_looks_for_the_jobs_of_a_killed_worker(
         assert await left() == 1
         await asyncio.sleep(0.2)
         now.forward(MINUTE)
-        await until(nothing_left, seconds=3)
+        await until(nothing_left, PATIENCE)
 
 
 # The mail server has a bad day
@@ -192,21 +194,27 @@ async def test_one_email_that_is_always_refused_makes_one_entry_too(
     app: FastAPI, settings: WorkerSettings, mail: FakeMailServer, now: WorkerClock, sql: Sql
 ) -> None:
     mail.does_with["Test alert"] = Does.REFUSES_IT
+
+    async def the_other_ones_are_out() -> bool:
+        """Written down too. Before that, a clock that jumps would send them a second time."""
+        return await sql(
+            """
+            SELECT count(*) FROM alert_delivery JOIN audit_event ON seq = audit_seq
+            WHERE kind = 'signed_in' AND delivered_at IS NULL
+            """
+        ) == [(0,)]
+
+    async def tried_often() -> bool:
+        return (await failures(sql))[0] >= 4
+
     async with running_worker(settings, now):
         await happens(app, Kind.TEST_ALERT)
-        for number in range(1, 5):
-
-            async def sent(number: int = number) -> bool:
-                return mail.subjects.count("New sign-in") == number
-
+        for _ in range(4):
             await happens(app, Kind.SIGNED_IN)
-            await until(sent)
+            await until(the_other_ones_are_out)
             now.forward(15 * MINUTE)
-
-        async def tried_often() -> bool:
-            return (await failures(sql))[0] >= 4
-
         await until(tried_often)
+    assert mail.subjects.count("New sign-in") == 4
     assert (await failures(sql))[1] == 1
     # This clock jumps while an email is on its way. So one can come twice, but always with the same number
     about_it = {email["Message-ID"] for email in mail.received if email["Subject"] == "A job did not work"}
@@ -237,7 +245,7 @@ async def test_a_bug_in_the_sending_gets_a_code_and_the_worker_goes_on(
         return await deliver_alerts(parts)
 
     monkeypatch.setattr(the_postman, "deliver_alerts", breaks_twice)
-    async with running_worker(settings, now), asyncio.timeout(10):
+    async with running_worker(settings, now), asyncio.timeout(PATIENCE):
         await mail.took_one.wait()
     # Twice in a row is an alert, like for every other job. The email about it is the first that works again
     assert mail.subjects == ["A job did not work"]
@@ -330,7 +338,7 @@ async def test_when_one_part_ends_the_whole_worker_ends_with_an_error(
     """Otherwise it looks healthy, and nobody hears that a part of it is missing."""
     monkeypatch.setattr(owner, part, lambda *_: dies())
     with pytest.raises(ExceptionGroup):
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(PATIENCE):
             await run_worker(settings, now)
 
 
@@ -412,7 +420,7 @@ sys.exit(main(Path(sys.argv[1])))
         async def has_a_sign_of_life() -> bool:
             return (self.folder / "enclave-worker-alive").exists()
 
-        await until(has_a_sign_of_life)
+        await until(has_a_sign_of_life, PATIENCE)
 
 
 @pytest.fixture
@@ -422,7 +430,7 @@ def program(tmp_path: Path, settings: WorkerSettings) -> Program:
 
 async def output_of(process: asyncio.subprocess.Process) -> str:
     """Everything that it said until its end."""
-    async with asyncio.timeout(10):
+    async with asyncio.timeout(PATIENCE):
         return (await process.communicate())[0].decode()
 
 

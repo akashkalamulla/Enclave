@@ -82,6 +82,7 @@ These are not in `spec/11-open-questions.md`.
   - Enclave needs a command on the server for this. It keeps the old entries, and it leaves an entry itself.
   - **It must be there before Enclave holds real files.**
   - Ask the owner about it before the plan.
+- **18, after a restart of the PC or of Docker,** no part is sure to start again by itself. Only the worker has a rule, and `restart: on-failure` counts only for a program that ended with an error. The live build needs a rule for every part, like `unless-stopped`. `docker/check_compose.py` asks for `on-failure` today, so it changes too.
 
 ## Good to know
 
