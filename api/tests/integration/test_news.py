@@ -4,7 +4,8 @@ import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
+from dataclasses import asdict
 from statistics import median
 
 import database
@@ -27,7 +28,7 @@ from enclave.db import make_engine, make_sessions
 from enclave.events import Actor, Kind, record_event
 from enclave.logs import configure_logging
 from enclave.main import create_app
-from enclave.news import Announcer, News
+from enclave.news import Announcer, News, hear
 
 SIGNED_OUT = News(1, "signed_out", alert=False)
 
@@ -187,6 +188,62 @@ async def test_what_waited_for_redis_comes_later_and_in_the_same_order(
         await asyncio.wait({at_work})
     # About ten tries, and one line
     assert capsys.readouterr().out.count('"event": "news_failed"') == 1
+
+
+# Who listens
+
+
+@asynccontextmanager
+async def somebody_listens(
+    redis: Redis, url: SecretStr
+) -> AsyncIterator[tuple[asyncio.Task[None], asyncio.Queue[News]]]:
+    heard = asyncio.Queue[News]()
+    listener = asyncio.create_task(hear(url, heard.put_nowait))
+
+    await redis_server.until_listeners(redis, 1)
+    yield listener, heard
+    listener.cancel()
+    await asyncio.wait({listener})
+
+
+async def test_who_listens_hears_all_news(announcer: Announcer, redis: Redis) -> None:
+    refused = News(12, Kind.SIGN_IN_REFUSED, alert=True)
+    async with somebody_listens(redis, redis_server.address()) as (_, heard):
+        announcer.tell(refused)
+        announcer.tell(SIGNED_OUT)
+        async with asyncio.timeout(3):
+            assert [await heard.get(), await heard.get()] == [refused, SIGNED_OUT]
+
+
+@pytest.mark.parametrize(
+    "nonsense", ["", "hello", "{}", "[1]", '{"seq": "x", "kind": 1, "alert": 2}', b"\xff"]
+)
+async def test_nonsense_on_the_line_is_no_news(
+    nonsense: str | bytes, announcer: Announcer, redis: Redis
+) -> None:
+    async with somebody_listens(redis, redis_server.address()) as (_, heard):
+        await redis.publish("enclave-live-1", nonsense)
+        announcer.tell(SIGNED_OUT)
+        async with asyncio.timeout(3):
+            assert await heard.get() == SIGNED_OUT
+
+
+async def test_who_listens_sees_when_redis_falls_silent(
+    redis: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(news, "SILENCE_SECONDS", 0.05)
+    async with Door("redis", 6379) as door:
+        url = redis_server.address(host="127.0.0.1", port=door.port)
+        async with somebody_listens(redis, url) as (listener, heard):
+            # When nothing happens, that is no error
+            await asyncio.sleep(0.5)
+            await redis.publish("enclave-live-1", json.dumps(asdict(SIGNED_OUT)))
+            async with asyncio.timeout(3):
+                assert await heard.get() == SIGNED_OUT
+            door.jam()
+            await asyncio.wait({listener}, timeout=3)
+            assert isinstance(listener.exception(), TimeoutError)
+            await door.open()
 
 
 # No request waits for it

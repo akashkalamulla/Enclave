@@ -3,14 +3,15 @@
 import hashlib
 import hmac
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Response
+from fastapi.requests import HTTPConnection
 from pydantic import BaseModel
 from sqlalchemy import CheckConstraint, ColumnElement, func, insert, literal, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,8 @@ from enclave.owner import Owner
 SESSION_COOKIE = "__Host-enclave"
 CSRF_COOKIE = "__Host-enclave_csrf"
 CSRF_HEADER = "X-CSRF-Token"
+# With "1", nobody has clicked for this request: the page has sent it by itself
+NO_CLICK_HEADER = "X-No-Click"
 
 LONGEST = timedelta(hours=12)
 WITHOUT_A_CLICK = timedelta(minutes=30)
@@ -129,7 +132,7 @@ class Stage(StrEnum):
 
 @dataclass(frozen=True)
 class Visitor:
-    """Who sends this request."""
+    """Who sends this request, or opens this live line."""
 
     session_id: UUID
     method: AuthMethod
@@ -144,11 +147,12 @@ def _still_open() -> tuple[ColumnElement[bool], ...]:
     )
 
 
-async def _visitor(request: Request, parts: ServerParts) -> Visitor:
-    token = request.cookies.get(SESSION_COOKIE)
+async def _visitor(connection: HTTPConnection, parts: ServerParts) -> Visitor:
+    token = connection.cookies.get(SESSION_COOKIE)
     if not token:
         raise SignedOut
-    if request.method not in _ONLY_READING and not _has_csrf_value(request, token):
+    # A live line has no method. It only reads, and it asks itself from which page it comes
+    if connection.scope.get("method", "GET") not in _ONLY_READING and not _has_csrf_value(connection, token):
         raise Denied(403, "csrf_failed")
     # Saved at once. Otherwise two requests of the same page would wait for each other
     async with parts.sessions.begin() as session:
@@ -167,7 +171,7 @@ async def _visitor(request: Request, parts: ServerParts) -> Visitor:
         ).one_or_none()
         if found is None:
             raise SignedOut
-        if found.write_it_down:
+        if found.write_it_down and _is_click(connection):
             await session.execute(
                 update(OwnerSession).where(OwnerSession.id == found.id).values(last_active_at=func.now())
             )
@@ -181,10 +185,15 @@ async def _visitor(request: Request, parts: ServerParts) -> Visitor:
     return Visitor(found.id, AuthMethod(found.auth_method), stage)
 
 
-def _has_csrf_value(request: Request, token: str) -> bool:
+def _has_csrf_value(connection: HTTPConnection, token: str) -> bool:
     # As bytes: with text, compare_digest breaks as soon as somebody sends a letter like "é"
-    sent = request.headers.get(CSRF_HEADER, "").encode()
+    sent = connection.headers.get(CSRF_HEADER, "").encode()
     return hmac.compare_digest(sent, _csrf_value(token).encode())
+
+
+def _is_click(connection: HTTPConnection) -> bool:
+    """Otherwise a session would never end while an open page connects again, or loads what is new."""
+    return connection.scope["type"] == "http" and connection.headers.get(NO_CLICK_HEADER) != "1"
 
 
 AnySession = Annotated[Visitor, Depends(_visitor)]
@@ -203,6 +212,11 @@ def _only(stage: Stage) -> Callable[[Visitor], Visitor]:
 SignedIn = Annotated[Visitor, Depends(_only(Stage.READY))]
 SettingUp = Annotated[Visitor, Depends(_only(Stage.SETTING_UP))]
 ChoosingPassword = Annotated[Visitor, Depends(_only(Stage.AFTER_TRIPWIRE))]
+
+
+async def open_sessions(session: AsyncSession, ids: Collection[UUID]) -> set[UUID]:
+    """Which of these have not ended yet."""
+    return set(await session.scalars(select(OwnerSession.id).where(OwnerSession.id.in_(ids), *_still_open())))
 
 
 async def check_still_signed_in(session: AsyncSession, visitor: Visitor) -> None:

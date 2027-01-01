@@ -1,9 +1,11 @@
-"""For the parts that work in the background. No error ends them, and the log stays readable."""
+"""For everything that works at the same time. Loops in the background go on after an error, and the log
+stays readable."""
 
 import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
+from typing import Any
 
 from enclave.errors import error_ref, log_bug
 
@@ -73,6 +75,39 @@ async def in_the_background(work: Work) -> AsyncIterator[None]:
     finally:
         at_work.cancel()
         await asyncio.wait({at_work})
+
+
+async def first_of(*works: Work) -> None:
+    """All of them at the same time, until the first one is done. Then the others are cancelled."""
+    at_work = [asyncio.ensure_future(work()) for work in works]
+    try:
+        done, _ = await asyncio.wait(at_work, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for one in at_work:
+            one.cancel()
+        await asyncio.wait(at_work)
+    for one in done:
+        one.result()
+
+
+async def within[T](seconds: float, work: Awaitable[T]) -> T:
+    """Its answer, or TimeoutError. Then it is told to stop, but not waited for: a connection that hangs
+    also takes its time to close."""
+    at_work = asyncio.ensure_future(work)
+    at_work.add_done_callback(_look_at_its_error)
+    try:
+        done, _ = await asyncio.wait({at_work}, timeout=seconds)
+        if not done:
+            raise TimeoutError
+        return at_work.result()
+    finally:
+        at_work.cancel()
+
+
+def _look_at_its_error(done: asyncio.Future[Any]) -> None:
+    # Otherwise Python complains in the log, much later, that nobody did
+    if not done.cancelled():
+        done.exception()
 
 
 def is_cancelled() -> bool:

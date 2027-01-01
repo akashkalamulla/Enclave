@@ -4,11 +4,9 @@ from typing import Any
 
 import pytest
 from browser import CSRF_COOKIE, SESSION_COOKIE, Browser
-from fastapi import FastAPI, Response
+from fastapi import FastAPI
 from helpers import Sql
-
-from enclave.auth.sessions import AuthMethod, start_session
-from enclave.db import DbSession
+from signing_in import a_door_without_a_password, come_in
 
 pytestmark = pytest.mark.usefixtures("phone")
 
@@ -17,19 +15,7 @@ SIGNED_OUT = (401, {"code": "signed_out"})
 
 @pytest.fixture
 def app(app: FastAPI) -> FastAPI:
-    """With a door that no real server has: it starts a session without a password."""
-
-    @app.post("/api/v1/let-me-in")
-    async def let_me_in(session: DbSession, response: Response) -> None:
-        await start_session(session, response, AuthMethod.APP_CODE)
-
-    return app
-
-
-async def signed_in(app: FastAPI) -> Browser:
-    browser = Browser(app)
-    assert (await browser.post("/let-me-in")).status_code == 200
-    return browser
+    return a_door_without_a_password(app)
 
 
 async def everything_in_the_database(sql: Sql) -> str:
@@ -39,7 +25,7 @@ async def everything_in_the_database(sql: Sql) -> str:
 
 
 async def test_a_session_ends_after_30_minutes_without_a_click(app: FastAPI, sql: Sql) -> None:
-    browser = await signed_in(app)
+    browser = await come_in(app)
     await sql("UPDATE session SET last_active_at = now() - interval '29 minutes'")
     assert (await browser.get("/sessions")).status_code == 200
     # That was a click, so the 30 minutes begin again
@@ -51,7 +37,7 @@ async def test_a_session_ends_after_30_minutes_without_a_click(app: FastAPI, sql
 
 
 async def test_a_session_ends_after_12_hours_also_with_clicks(app: FastAPI, sql: Sql) -> None:
-    browser = await signed_in(app)
+    browser = await come_in(app)
     ((length,),) = await sql("SELECT (expires_at - created_at)::text FROM session")
     assert length == "12:00:00"
     await sql("UPDATE session SET expires_at = now() + interval '1 minute'")
@@ -62,11 +48,23 @@ async def test_a_session_ends_after_12_hours_also_with_clicks(app: FastAPI, sql:
 
 
 async def test_not_every_click_is_written(app: FastAPI, sql: Sql) -> None:
-    browser = await signed_in(app)
+    browser = await come_in(app)
     await sql("UPDATE session SET last_active_at = now() - interval '50 seconds'")
     before = await sql("SELECT last_active_at FROM session")
     assert (await browser.get("/sessions")).status_code == 200
     assert await sql("SELECT last_active_at FROM session") == before
+
+
+async def test_what_a_page_loads_by_itself_is_no_click(app: FastAPI, sql: Sql) -> None:
+    """Each wrong sign-in makes an open page load something. That must not keep its session alive."""
+    browser = await come_in(app)
+    await sql("UPDATE session SET last_active_at = now() - interval '29 minutes'")
+    before = await sql("SELECT last_active_at FROM session")
+    assert (await browser.send("GET", "/sessions", headers={"X-No-Click": "1"})).status_code == 200
+    assert await sql("SELECT last_active_at FROM session") == before
+    # Nothing else counts, so a mistake in the page only makes a session longer as before
+    assert (await browser.send("GET", "/sessions", headers={"X-No-Click": "0"})).status_code == 200
+    assert await sql("SELECT last_active_at FROM session") != before
 
 
 @pytest.mark.parametrize("token", ["", "x" * 43, "é", "x" * 5000])
@@ -78,7 +76,7 @@ async def test_a_made_up_token_is_nobody(token: str, app: FastAPI) -> None:
 
 
 async def test_the_database_holds_only_the_fingerprint_of_the_token(app: FastAPI, sql: Sql) -> None:
-    token = (await signed_in(app)).cookies[SESSION_COOKIE]
+    token = (await come_in(app)).cookies[SESSION_COOKIE]
     assert len(token) == 43  # 256 random bits
     ((token_hash,),) = await sql("SELECT token_hash FROM session")
     assert token_hash == hashlib.sha256(token.encode()).digest()
@@ -88,7 +86,7 @@ async def test_the_database_holds_only_the_fingerprint_of_the_token(app: FastAPI
 async def test_the_value_for_the_header_is_not_the_fingerprint_and_not_in_the_database(
     app: FastAPI, sql: Sql
 ) -> None:
-    browser = await signed_in(app)
+    browser = await come_in(app)
     value, token = browser.cookies[CSRF_COOKIE], browser.cookies[SESSION_COOKIE]
     ((token_hash,),) = await sql("SELECT token_hash FROM session")
     assert re.fullmatch("[0-9a-f]{64}", value)
@@ -100,7 +98,7 @@ async def test_the_value_for_the_header_is_not_the_fingerprint_and_not_in_the_da
 
 @pytest.mark.parametrize("value", ["", "0" * 64, "é", "of another session", "token_hash"])
 async def test_writing_needs_the_value_of_this_session(value: str, app: FastAPI, sql: Sql) -> None:
-    browser, other = await signed_in(app), await signed_in(app)
+    browser, other = await come_in(app), await come_in(app)
     if value == "of another session":
         value = other.cookies[CSRF_COOKIE]
     if value == "token_hash":
@@ -113,12 +111,12 @@ async def test_writing_needs_the_value_of_this_session(value: str, app: FastAPI,
 
 
 async def test_reading_does_not_need_it(app: FastAPI) -> None:
-    browser = await signed_in(app)
+    browser = await come_in(app)
     assert (await browser.send("GET", "/sessions", headers={"X-CSRF-Token": ""})).status_code == 200
 
 
 async def test_after_signing_out_the_old_cookie_is_worth_nothing(app: FastAPI) -> None:
-    browser, other = await signed_in(app), await signed_in(app)
+    browser, other = await come_in(app), await come_in(app)
     thief = browser.copy()
     assert (await browser.post("/auth/logout")).status_code == 204
     assert browser.cookies == {}
@@ -128,7 +126,7 @@ async def test_after_signing_out_the_old_cookie_is_worth_nothing(app: FastAPI) -
 
 
 async def test_the_list_shows_only_open_sessions_and_which_one_is_this(app: FastAPI, sql: Sql) -> None:
-    ended, old, other, browser = [await signed_in(app) for _ in range(4)]
+    ended, old, other, browser = [await come_in(app) for _ in range(4)]
     await ended.post("/auth/logout")
     await sql(
         "UPDATE session SET expires_at = now() WHERE token_hash = :it",
@@ -194,7 +192,7 @@ async def test_who_may_use_which_route(stage: str, app: FastAPI, sql: Sql) -> No
     if command:
         await sql(command)
     for route, who in WHO_MAY.items():
-        browser = Browser(app) if stage == "not signed in" else await signed_in(app)
+        browser = Browser(app) if stage == "not signed in" else await come_in(app)
         method, path = route.split()
         # Without a body: an open route says 422 if it wants one. The check comes before that
         answer = await browser.send(method, path)

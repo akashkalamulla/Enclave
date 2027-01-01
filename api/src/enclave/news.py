@@ -7,11 +7,12 @@ stands in the database, and everybody who listens looks there now and then.
 import asyncio
 import json
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 from functools import partial
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr
+from pydantic import SecretStr, TypeAdapter, ValidationError
 from redis.asyncio import Redis
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,8 @@ from enclave.queue import Queue, QueueJob
 
 # While Redis is off. After that, the oldest ones are forgotten
 MOST_WAITING = 1000
+# Who listens asks after this time if Redis is still there
+SILENCE_SECONDS = 10
 
 _KEY = "news"
 
@@ -88,6 +91,26 @@ class Announcer:
         # For every entry, also for one without an alert. So each answer "no" is the same work for the server
         await self._queue.put(QueueJob.LOOK_FOR_ALERTS)
         await self._redis.publish(self._line, json.dumps(asdict(news)))
+
+
+_FROM_REDIS = TypeAdapter(News)
+
+
+async def hear(redis_url: SecretStr, tell: Callable[[News], None]) -> None:
+    """Call `tell` for all news from now on. It ends only with an error, also when Redis has fallen silent."""
+    async with Redis.from_url(redis_url.get_secret_value()) as redis, redis.pubsub() as line:
+        await line.subscribe(_line(redis_url))
+        has_asked = False
+        while True:
+            said = await line.get_message(timeout=SILENCE_SECONDS)
+            if said is None:
+                if has_asked:
+                    raise TimeoutError
+                await line.ping()
+            elif said["type"] == "message":
+                with suppress(ValidationError):
+                    tell(_FROM_REDIS.validate_json(said["data"]))
+            has_asked = said is None
 
 
 def _line(redis_url: SecretStr) -> str:

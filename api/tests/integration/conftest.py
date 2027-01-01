@@ -95,6 +95,8 @@ async def redis() -> AsyncIterator[Redis]:
     """The real one, but only with our own number. It is empty at the start and at the end."""
     async with Redis.from_url(redis_server.address().get_secret_value()) as client:
         await client.flushdb()
+        # The servers of the last test
+        await redis_server.until_listeners(client, 0)
         yield client
         await client.flushdb()
 

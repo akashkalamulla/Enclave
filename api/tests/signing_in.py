@@ -5,9 +5,13 @@ from collections.abc import Coroutine
 from typing import Any
 
 from browser import Browser
+from fastapi import FastAPI, Response
 from helpers import EMAIL, PASSWORD, Sql
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from enclave.auth.sessions import AuthMethod, start_session
+from enclave.db import DbSession
 
 # The status and the body
 type Answer = tuple[int, dict[str, Any]]
@@ -29,6 +33,23 @@ async def recover(browser: Browser, code: str, *, email: str = EMAIL, password: 
         "/auth/recovery-code", {"email": email, "password": password, "recovery_code": code}
     )
     return answer.status_code, answer.json()
+
+
+def a_door_without_a_password(app: FastAPI) -> FastAPI:
+    """The same server, with a door that no real one has. Who comes in leaves no entry in the log."""
+
+    @app.post("/api/v1/let-me-in")
+    async def let_me_in(session: DbSession, response: Response) -> None:
+        await start_session(session, response, AuthMethod.APP_CODE)
+
+    return app
+
+
+async def come_in(app: FastAPI) -> Browser:
+    """Through that door. A new browser with a session of its own."""
+    browser = Browser(app)
+    assert (await browser.post("/let-me-in")).status_code == 200
+    return browser
 
 
 async def is_in(browser: Browser) -> bool:

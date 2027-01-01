@@ -104,7 +104,7 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 
 - **step-up** = a passkey assertion within the last 5 minutes.
 - **folder-passkey** = an extra passkey check for folders with "Passkey to open".
-- One WebSocket, `/api/v1/ws`, pushes live events. It only sends, it needs a full session, and it takes only the exact `PUBLIC_ORIGIN`.
+- One WebSocket, `/api/v1/ws`, pushes live events. It only sends, it needs a full session, and it takes only the exact `PUBLIC_ORIGIN`. At most 20 pages at the same time. What it says, and why it closes: `05-frontend.md` §4.
 - A request with the header `X-No-Click: 1` is no click: it does not make the session longer. The page sends it with everything that it loads by itself (D38).
 
 ### 3.1 First run and sign-in
@@ -421,6 +421,8 @@ api/
 │   ├── jobs.py           # which jobs exist, when each ran, and how often it failed in a row
 │   ├── waits.py          # how long something waits before its next try, also when the clock was wrong
 │   ├── news.py           # after the saving: tell the worker and the open pages
+│   ├── queue.py          # jobs for the worker (Taskiq + Redis). A job is only a name
+│   ├── loops.py          # what works in the background and goes on after an error
 │   ├── auth/             # passkeys, password + TOTP, recovery codes, device approval, lockouts
 │   ├── risk/             # GeoIP, Tor list, country and new-device checks
 │   ├── audit.py          # read the log and check it; signed export (feature 17)
@@ -433,7 +435,7 @@ api/
 │   ├── shares/           # links, recipient routes, access log
 │   ├── recent/           # encrypted history
 │   ├── live.py           # live events over WebSocket (Redis pub/sub fan-out)
-│   └── worker/           # __main__.py (its start), broker.py (Taskiq + Redis), clock.py and plans.py (the timed jobs)
+│   └── worker/           # __main__.py (its start), program.py (its parts), postman.py (the alerts), clock.py and plans.py (the timed jobs), alive.py (for Docker)
 ├── openapi.json          # the list of all routes; a test fails when it is old (D31)
 └── tests/
     ├── try_it.py         # the owner tries a feature without a page (D31)

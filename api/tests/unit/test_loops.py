@@ -1,15 +1,17 @@
 """Loops that go on for ever: no error ends them, and only a real stop does."""
 
 import asyncio
+import gc
 import json
-from collections.abc import Callable
+import time
+from collections.abc import Awaitable, Callable
 
 import pytest
 from helpers import SETTINGS
 
 from enclave import loops
 from enclave.logs import configure_logging
-from enclave.loops import in_the_background, start_every, until_it_works
+from enclave.loops import first_of, in_the_background, start_every, until_it_works, within
 
 
 @pytest.fixture(autouse=True)
@@ -169,3 +171,80 @@ async def test_it_works_in_the_background_until_the_block_ends() -> None:
             raise ValueError
     # It had the time to clean up
     assert steps == ["began", "ended"]
+
+
+# Side by side
+
+
+class NeverDone:
+    """It works until it is cancelled, and then it cleans up."""
+
+    def __init__(self) -> None:
+        self.cleaned_up = False
+
+    async def __call__(self) -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await asyncio.sleep(0.01)
+            self.cleaned_up = True
+
+
+@pytest.mark.parametrize("position", [0, 1])
+async def test_when_the_first_one_is_done_the_others_stop(position: int) -> None:
+    other = NeverDone()
+    works_of_both: list[Callable[[], Awaitable[None]]] = [other]
+    works_of_both.insert(position, Step(works))
+    async with asyncio.timeout(1):
+        await first_of(*works_of_both)
+    assert other.cleaned_up
+
+
+async def test_the_error_of_the_first_one_comes_out() -> None:
+    other = NeverDone()
+    with pytest.raises(ConnectionRefusedError):
+        async with asyncio.timeout(1):
+            await first_of(other, Step(is_refused))
+    assert other.cleaned_up
+
+
+async def test_who_stops_them_stops_all_of_them() -> None:
+    one, two = NeverDone(), NeverDone()
+    both = asyncio.create_task(first_of(one, two))
+    await asyncio.sleep(0.01)
+    both.cancel()
+    await asyncio.wait({both}, timeout=1)
+    assert both.cancelled() and one.cleaned_up and two.cleaned_up
+
+
+# Not longer than this
+
+
+async def test_within_the_time_the_answer_or_the_error_comes_out() -> None:
+    assert await within(1, asyncio.sleep(0, "yes")) == "yes"
+    with pytest.raises(ConnectionRefusedError):
+        await within(1, Step(is_refused)())
+
+
+async def test_after_the_time_nobody_waits_for_its_end(capsys: pytest.CaptureFixture[str]) -> None:
+    """A connection that hangs also takes its time to close."""
+    ended = asyncio.Event()
+
+    async def hangs() -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await asyncio.sleep(0.3)
+            ended.set()
+            raise ConnectionError("holiday.jpg") from None
+
+    began = time.monotonic()
+    with pytest.raises(TimeoutError):
+        await within(0.05, hangs())
+    assert time.monotonic() - began < 0.25
+    async with asyncio.timeout(1):
+        await ended.wait()
+    await asyncio.sleep(0)
+    gc.collect()
+    # Nor does Python complain in the log that nobody has looked at this error
+    assert capsys.readouterr().out == ""

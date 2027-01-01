@@ -3,7 +3,8 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends
+from fastapi.requests import HTTPConnection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from enclave.auth.passwords import Passwords
@@ -11,8 +12,8 @@ from enclave.server_key import ServerKey
 
 
 class Parts:
-    def __init__(self, request: Request) -> None:
-        state = request.app.state
+    def __init__(self, connection: HTTPConnection) -> None:
+        state = connection.app.state
         self.passwords: Passwords = state.passwords
         self.server_key: ServerKey = state.server_key
         # The seconds since 1970. Only for the codes of the app: the times of a session come from the database

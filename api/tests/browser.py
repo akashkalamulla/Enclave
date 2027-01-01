@@ -39,7 +39,7 @@ class Browser:
         self, method: str, path: str, body: object = None, headers: Mapping[str, str] | None = None
     ) -> httpx2.Response:
         """Like the page: it reads the second cookie and sends it as a header. `headers` can change that."""
-        own = {"Cookie": "; ".join(f"{name}={value}" for name, value in self.cookies.items())}
+        own = {"Cookie": self.cookie_header()}
         if CSRF_COOKIE in self.cookies:
             own["X-CSRF-Token"] = self.cookies[CSRF_COOKIE]
         content = None
@@ -53,6 +53,10 @@ class Browser:
         for line in answer.headers.get_list("set-cookie"):
             self._keep(line)
         return answer
+
+    def cookie_header(self) -> str:
+        """What a browser sends with everything, also when it opens a live line."""
+        return "; ".join(f"{name}={value}" for name, value in self.cookies.items())
 
     def copy(self) -> Browser:
         """A thief with the same cookies, or the same browser a moment ago."""

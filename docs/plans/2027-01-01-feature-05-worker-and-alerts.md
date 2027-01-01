@@ -377,10 +377,10 @@ Added by the owner on 2027-01-01, after task 5. Before, the setup took addresses
 
 **Produces:** `Hub(sessions, redis_url)` with `async run()`, `async check() -> None`; `open_sessions(session, ids: Collection[UUID]) -> set[UUID]` and `find_visitor(sessions, token, *, click: bool) -> Visitor` in `auth/sessions.py`
 
-- [ ] **Step 1: Tests first, who gets in.** No cookie, an ended session, in the setup, after the tripwire: 403. `Origin` missing, another port, `https` for `http`, `null`, a name that only begins the same: 403. The right one: in.
-- [ ] **Step 2: Tests first, what it says.** The three messages exactly as in the file of examples. The tripwire: both messages on every page, then closed with 4401. Signing out in one tab: the other tab of this session hears it, another session does not. A new password: all others.
-- [ ] **Step 3: Tests first, when things go wrong.** The message got lost: closed after the next check. 30 minutes without a click and 12 hours: closed, although the line was open. Connecting again and requests with `X-No-Click` don't move `last_active_at`, and the same request without it does. The page sends something: 1008. A page that does not read: closed, the others hear everything. The database is gone: 1013. Redis gone and back: it hears again. A bug: 1011 with its code, and the same code in the log. Line 21: refused.
-- [ ] **Step 4:** Write it, see them pass. By hand: through Vite and through Caddy, and through Vite with another `ENCLAVE_WEB_PORT`. Commit.
+- [x] **Step 1: Tests first, who gets in.** No cookie, an ended session, in the setup, after the tripwire: 403. `Origin` missing, another port, `https` for `http`, `null`, a name that only begins the same: 403. The right one: in.
+- [x] **Step 2: Tests first, what it says.** The three messages exactly as in the file of examples. The tripwire: both messages on every page, then closed with 4401. Signing out in one tab: the other tab of this session hears it, another session does not. A new password: all others.
+- [x] **Step 3: Tests first, when things go wrong.** The message got lost: closed after the next check. 30 minutes without a click and 12 hours: closed, although the line was open. Connecting again and requests with `X-No-Click` don't move `last_active_at`, and the same request without it does. The page sends something: 1008. A page that does not read: closed, the others hear everything. The database is gone: 1013. Redis gone and back: it hears again. A bug: 1011 with its code, and the same code in the log. Line 21: refused.
+- [x] **Step 4:** Write it, see them pass. By hand: through Vite and through Caddy, and through Vite with another `ENCLAVE_WEB_PORT`. Commit.
 
 ### Task 9: The routes
 

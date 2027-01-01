@@ -20,7 +20,7 @@ COPY api/alembic.ini ./
 COPY api/alembic ./alembic
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked
 # Windows does not tell Docker about a saved file, so the reloader looks by itself
-CMD ["uvicorn", "enclave.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "src", "--no-access-log"]
+CMD ["uvicorn", "enclave.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "src", "--no-access-log", "--ws-max-size", "1024"]
 
 FROM uv AS packages
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-install-project --compile-bytecode
@@ -34,4 +34,4 @@ COPY api/alembic ./alembic
 ARG ENCLAVE_VERSION=unknown
 ENV PATH=/app/.venv/bin:$PATH ENCLAVE_ENV=prod ENCLAVE_VERSION=$ENCLAVE_VERSION
 USER 10001:10001
-CMD ["uvicorn", "enclave.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-server-header"]
+CMD ["uvicorn", "enclave.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-server-header", "--ws-max-size", "1024"]
