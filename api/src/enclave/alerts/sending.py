@@ -9,7 +9,7 @@ from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 import structlog
-from sqlalchemy import ARRAY, BigInteger, Row, any_, case, exists, literal, select, update
+from sqlalchemy import ARRAY, BigInteger, Row, any_, case, exists, func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql.dml import Update
 
@@ -86,6 +86,11 @@ async def deliver_alerts(parts: SendingParts) -> Sent:
                 await _note(due, parts)
                 delivered += 1
     return Sent(delivered, failed=len(chosen) - delivered)
+
+
+async def most_tries(session: AsyncSession) -> int:
+    """Of all alerts that still wait: how often was the email tried that was tried most often?"""
+    return await session.scalar(select(func.max(AlertDelivery.attempts)).where(*_NOT_DELIVERED)) or 0
 
 
 async def _take(parts: SendingParts) -> list[Due]:

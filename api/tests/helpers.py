@@ -1,5 +1,7 @@
 """Helpers that many tests share. They call the server directly, without a network."""
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 import httpx2
@@ -7,6 +9,7 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 
 from enclave.config import ServerSettings
+from enclave.events import Actor, Kind, record_event
 
 EMAIL = "anna@example.com"
 PASSWORD = "only a test password"
@@ -39,6 +42,19 @@ SETTINGS = ServerSettings(
     redis_url=SecretStr("redis://:nothing@127.0.0.1:1/1"),
     public_origin="http://enclave.test",
 )
+
+
+async def until(question: Callable[[], Awaitable[object]], seconds: float = 10) -> None:
+    """Wait until the answer is yes. For everything that happens in the background and calls nobody."""
+    async with asyncio.timeout(seconds):
+        while not await question():  # noqa: ASYNC110
+            await asyncio.sleep(0.02)
+
+
+async def happens(app: FastAPI, kind: Kind) -> None:
+    """Write an entry in the log, without the steps that lead to it in real life."""
+    async with app.state.sessions.begin() as session:
+        await record_event(session, kind, Actor.OWNER)
 
 
 def _client(app: FastAPI) -> httpx2.AsyncClient:

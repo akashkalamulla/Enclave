@@ -43,7 +43,7 @@ Only this PC can reach these addresses.
 | `docker compose down` | Stops everything. The data stays |
 | `docker compose down -v` | Stops everything and deletes the **test data** of the building copy, nothing else |
 
-When you save a file, the server and the page take it in by themselves.
+When you save a file, the server, the worker and the page take it in by themselves. The worker needs about 5 seconds for it.
 
 ## The way of a change
 
@@ -125,7 +125,7 @@ uv sync --project api --frozen
 | `failed to connect to the docker API` | Start Docker Desktop and wait until it is ready |
 | `port is already allocated` or `ports are not available` | Copy `.env.example` to `.env`, change that number, start again |
 | `secret file ... does not exist` | `docker compose down`, then step 1 of "First start", then start again |
-| `container enclave-dev-api-1 is unhealthy` | `docker compose logs api` says why, in the last line. If a secret file is missing: `docker compose down`, then step 1 of "First start", then start again |
+| `container enclave-dev-api-1 is unhealthy`, or the same with `worker` | `docker compose logs api` or `docker compose logs worker` says why, in the last line. If a secret file is missing: `docker compose down`, then step 1 of "First start", then start again |
 | `service "db-roles" didn't complete successfully` | `docker compose logs db-roles` says why. If a secret file is missing: `docker compose down`, then step 1 of "First start", then start again |
 | `password authentication failed for user "enclave"` in that log | The file `secrets/postgres_password` is newer than the database. Put the old one back. Or `docker compose down -v`: this deletes the test data, and the next start makes a new database |
 | `service "migrate" didn't complete successfully` | `docker compose logs migrate` says why. `Can't locate revision` means: the database is newer than the code, because you were on a newer branch. Go back to that branch, or delete the test data with `docker compose down -v` |

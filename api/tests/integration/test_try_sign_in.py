@@ -157,6 +157,8 @@ async def test_the_fingerprint_changes_with_every_row(tables: None, monkeypatch:
     engine = make_engine(database.address("db_app_url"))
     async with engine.begin() as connection:
         await connection.execute(text("INSERT INTO login_attempt (method, result) VALUES ('a', 'b')"))
+        # The owner's own worker does this every minute, also while somebody tries a feature
+        await connection.execute(text("INSERT INTO timed_job (name) VALUES ('look_for_left_jobs')"))
     await engine.dispose()
     after = await fingerprint_of_enclave()
     assert [table for table in before if before[table] != after[table]] == ["login_attempt"]

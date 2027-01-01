@@ -18,6 +18,15 @@ services:
       - ./api/openapi.json:/app/openapi.json
       - ./api/alembic:/app/alembic
 
+  worker:
+    build:
+      target: dev
+    environment:
+      ENCLAVE_ENV: dev
+      ENCLAVE_VERSION: dev
+    volumes:
+      - ./api/src:/app/src
+
   migrate:
     build:
       target: dev

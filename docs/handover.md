@@ -58,7 +58,10 @@ These are not in `spec/11-open-questions.md`.
 - **8 and 10:** "Sign out everywhere" on the phone has no route that also ends the phone's own session.
 - **9:** stored keys, names and chunks have no format number. With one, old files stay readable when a format changes (private design, section 8). Changing the vault key has no place in the build plan, no key version, and no rule for a change that stops halfway. It also needs the recovery key typed in, or a new kit. `POST /vault/recovery` is public but happens after sign-in. `POST /setup` is open to the first visitor.
 - **10:** "Passkey to open" can be bypassed: the flags of `PATCH /folders/{id}` need only a session, and so does a move to a folder with the same storage rule. `/folders/tree` and `/starred` also show locked items.
-- **11 to 15, jobs in the queue** (tried on 2027-01-01): a job that takes longer than 2 minutes starts a second time while the first one still runs. So long work must first ask the database who may do it, like a timed job does (`api/src/enclave/worker/clock.py`).
+- **11 to 15, jobs in the queue** (D38, `api/src/enclave/queue.py`):
+  - A job is stopped after 100 seconds. If it ran longer than 120, it would start a second time next to itself (tried on 2027-01-01). So long work is cut into short jobs, or it runs as a timed job with its own longest time (`api/src/enclave/worker/clock.py`).
+  - A job is only a name, and when it fails it does not come again. So what is still to do must stand in the database, like the alerts do. Then the next job finds it.
+  - All jobs, the alerts and the clock are one program. Work that calculates for long, like the hash of a big piece, belongs into a thread (`asyncio.to_thread`). Otherwise everything else stands still meanwhile.
 - **12 and 16:** add the groups `files` and `sharing` to `GET /audit`. An entry holds only the id of a file, never its name.
 - **12:** the file id is part of each encrypted chunk, but it is missing in `POST /uploads` and in `upload_session`. `manifest_enc` has no key and no defined content. Going on after a stop by "hash of the first chunk" can't work with random nonces. `clean_uploads` forgets pieces that are already on the clouds. The server learns the exact file size.
 - **14, the screens:** the strict page rules (CSP) block the PDF preview through `blob:`. Chrome can't show HEIC photos of an iPhone.

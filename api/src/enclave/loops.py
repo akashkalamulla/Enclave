@@ -33,7 +33,7 @@ async def until_it_works(event: str, step: Work) -> None:
                 trouble.over()
             trouble.note(bug)
         # Some libraries make an error of their own out of a cancel. It must end this loop anyway
-        if (this := asyncio.current_task()) and this.cancelling():
+        if is_cancelled():
             raise asyncio.CancelledError
         await asyncio.sleep(PAUSE_SECONDS)
 
@@ -73,6 +73,12 @@ async def in_the_background(work: Work) -> AsyncIterator[None]:
     finally:
         at_work.cancel()
         await asyncio.wait({at_work})
+
+
+def is_cancelled() -> bool:
+    """Has somebody cancelled this task?"""
+    this = asyncio.current_task()
+    return this is not None and this.cancelling() > 0
 
 
 async def comes(event: asyncio.Event, seconds: float) -> bool:

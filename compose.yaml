@@ -25,7 +25,36 @@ services:
       start_period: 30s
       start_interval: 1s
 
-  # Runs at every start, brings the tables up to date, and ends. The server waits for it
+  # Work that no request waits for: it sends the alerts and runs the timed jobs
+  worker:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    command: ["python", "-m", "enclave.worker"]
+    environment:
+      # For the times in the emails, and for jobs like "every night"
+      OWNER_TIMEZONE: ${OWNER_TIMEZONE:-Asia/Colombo}
+    secrets:
+      - db_app_url
+      - redis_url
+      - smtp_url
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      # Not healthy, only started: without Redis the alerts go out too, only some seconds later
+      redis:
+        condition: service_started
+    # When it dies, Docker starts it again. Otherwise it stays dead, and no alert can say that
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "python", "-m", "enclave.worker.alive"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
+  # Runs at every start, brings the tables up to date, and ends. The server and the worker wait for it
   migrate:
     build:
       context: .
@@ -106,6 +135,8 @@ secrets:
     file: ./secrets/server_master_key
   redis_url:
     file: ./secrets/redis_url
+  smtp_url:
+    file: ./secrets/smtp_url
 
 volumes:
   pgdata:

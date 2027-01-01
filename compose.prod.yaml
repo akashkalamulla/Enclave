@@ -21,6 +21,16 @@ services:
     tmpfs:
       - /tmp
 
+  # Here is no mail server. The alerts wait, and the worker is healthy anyway
+  worker:
+    <<: *strict
+    build:
+      target: prod
+      args:
+        ENCLAVE_VERSION: ${ENCLAVE_VERSION:-check}
+    tmpfs:
+      - /tmp
+
   migrate:
     <<: *strict
     build:
