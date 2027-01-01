@@ -151,6 +151,7 @@ WHO_MAY = {
     "POST /security/totp": SETTING_UP,
     "POST /security/totp/confirm": SETTING_UP,
     "POST /auth/password": EVERYBODY,
+    "POST /auth/recovery-code": EVERYBODY,
     "GET /sessions": SIGNED_IN,
     "POST /auth/logout": ANY_SESSION,
 }

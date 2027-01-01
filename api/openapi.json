@@ -284,6 +284,65 @@
         }
       }
     },
+    "/api/v1/auth/recovery-code": {
+      "post": {
+        "summary": "Sign In With Recovery Code",
+        "description": "Email, password and one recovery code, for who has no phone at hand.",
+        "operationId": "sign_in_with_recovery_code_api_v1_auth_recovery_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithRecoveryCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveredBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions": {
       "get": {
         "summary": "List Sessions",
@@ -519,6 +578,29 @@
         ],
         "title": "NewOwner"
       },
+      "RecoveredBody": {
+        "properties": {
+          "next": {
+            "type": "string",
+            "enum": [
+              "done",
+              "new_password"
+            ],
+            "title": "Next"
+          },
+          "codes_left": {
+            "type": "integer",
+            "title": "Codes Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "next",
+          "codes_left"
+        ],
+        "title": "RecoveredBody",
+        "description": "Only after the sign-in: before it, the number would tell a stranger something."
+      },
       "RecoveryCodes": {
         "properties": {
           "recovery_codes": {
@@ -648,6 +730,37 @@
           "code"
         ],
         "title": "WithApp"
+      },
+      "WithRecoveryCode": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "recovery_code": {
+            "type": "string",
+            "maxLength": 20,
+            "format": "password",
+            "title": "Recovery Code",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "recovery_code"
+        ],
+        "title": "WithRecoveryCode"
       }
     }
   }

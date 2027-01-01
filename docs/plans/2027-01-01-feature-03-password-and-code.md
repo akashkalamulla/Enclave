@@ -234,8 +234,8 @@ Format 1: `0x01`, nonce (12), the locked data key (48), nonce (12), the locked s
 
 **Files:** `auth/recovery.py`, `auth/sign_in.py`, tests
 
-- [ ] **Step 1: Tests first.** It works once, and 9 are left. The second time: refused, and it counts like a wrong code. Small letters, no line, `O` for 0, `I` and `L` for 1. Without the right password it is not used up. Five times at the same moment: one is in. A wrong code and a wrong password take the same number of hashes. It works with another `server_master_key`.
-- [ ] **Step 2:** Write the code, see them pass, commit.
+- [x] **Step 1: Tests first.** It works once, and 9 are left. The second time: refused, and it counts like a wrong code. Small letters, no line, `O` for 0, `I` and `L` for 1. Without the right password it is not used up. Five times at the same moment: one is in. A wrong code and a wrong password take the same number of hashes. It works with another `server_master_key`.
+- [x] **Step 2:** Write the code, see them pass, commit.
 
 ### Task 9: The new password after the tripwire
 

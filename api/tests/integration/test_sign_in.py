@@ -8,34 +8,11 @@ from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, NO_APP_CODES, PASSWORD, SETTINGS, Sql, get
 from pydantic import SecretStr
+from signing_in import DONE, NEW_PASSWORD, NO, counted, is_in, reasons, sign_in
 
 from enclave import db
 from enclave.main import create_app
 from enclave.server_key import ServerKey
-
-NO = (401, {"code": "wrong_sign_in"})
-DONE = (200, {"next": "done"})
-NEW_PASSWORD = (200, {"next": "new_password"})
-
-
-async def sign_in(
-    browser: Browser, code: str, *, email: str = EMAIL, password: str = PASSWORD
-) -> tuple[int, dict[str, str]]:
-    answer = await browser.post("/auth/password", {"email": email, "password": password, "code": code})
-    return answer.status_code, answer.json()
-
-
-async def is_in(browser: Browser) -> bool:
-    return (await browser.get("/sessions")).status_code == 200
-
-
-async def counted(sql: Sql) -> tuple[int, bool]:
-    ((wrong_codes, must_change),) = await sql("SELECT wrong_codes, must_change_password FROM owner")
-    return wrong_codes, must_change
-
-
-async def reasons(sql: Sql) -> list[str | None]:
-    return [row[0] for row in await sql("SELECT reason FROM login_attempt ORDER BY created_at")]
 
 
 async def test_email_password_and_code_sign_in(app: FastAPI, phone: Phone, sql: Sql) -> None:

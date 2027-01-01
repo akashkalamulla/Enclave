@@ -12,6 +12,8 @@ from helpers import EMAIL, PASSWORD, SETTINGS, Sql
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from enclave.auth.passwords import Passwords
+from enclave.auth.recovery import new_set
 from enclave.db import make_engine
 from enclave.main import create_app
 
@@ -90,6 +92,20 @@ async def phone(app: FastAPI, sql: Sql, clock: Clock, password_hash: str) -> Pho
         locked=app.state.server_key.seal(key.encode(), "totp"),
     )
     return Phone(key, clock)
+
+
+@pytest.fixture(scope="session")
+def _a_set_of_codes() -> dict[str, str]:
+    """Made only once: ten codes are ten slow calculations."""
+    return asyncio.run(new_set(Passwords()))
+
+
+@pytest.fixture
+async def recovery_codes(phone: Phone, sql: Sql, _a_set_of_codes: dict[str, str]) -> list[str]:
+    """The ten codes of this owner, as the page has shown them. None was used yet."""
+    for hashed in _a_set_of_codes.values():
+        await sql("INSERT INTO recovery_code (code_hash) VALUES (:hashed)", hashed=hashed)
+    return list(_a_set_of_codes)
 
 
 @pytest.fixture

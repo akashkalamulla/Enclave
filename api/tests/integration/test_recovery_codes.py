@@ -1,0 +1,170 @@
+import asyncio
+
+import pytest
+from browser import Browser
+from fakes.phone import Clock, Phone
+from fastapi import FastAPI
+from helpers import EMAIL, PASSWORD, Sql
+from pydantic import SecretStr
+from signing_in import DONE, NO, Answer, counted, is_in, reasons, recover, sign_in
+
+from enclave.server_key import ServerKey
+
+
+def in_with(left: int, next_step: str = "done") -> Answer:
+    return 200, {"next": next_step, "codes_left": left}
+
+
+async def test_the_codes_of_the_setup_sign_in(app: FastAPI, clock: Clock, tables: None) -> None:
+    first, second = Browser(app), Browser(app)
+    await first.post("/setup", {"email": EMAIL, "password": PASSWORD})
+    phone = Phone((await first.post("/security/totp")).json()["key"], clock)
+    codes = (await first.post("/security/totp/confirm", {"code": phone.code()})).json()["recovery_codes"]
+    assert await recover(second, codes[3]) == in_with(9)
+    (session,) = [one for one in (await second.get("/sessions")).json()["sessions"] if one["this_one"]]
+    assert session["method"] == "recovery_code"
+    # The code of the setup is used up too
+    assert await sign_in(Browser(app), phone.code()) == NO
+
+
+async def test_each_code_works_once_and_then_it_counts_like_a_wrong_one(
+    app: FastAPI, recovery_codes: list[str], sql: Sql
+) -> None:
+    browser = Browser(app)
+    assert await recover(browser, recovery_codes[0]) == in_with(9)
+    assert await counted(sql) == (0, False)
+    assert await recover(Browser(app), recovery_codes[0]) == NO
+    assert await counted(sql) == (1, False)
+    assert await recover(Browser(app), recovery_codes[1]) == in_with(8)
+    assert await counted(sql) == (0, False)
+    assert await is_in(browser)
+    assert await sql("SELECT method, result, reason FROM login_attempt ORDER BY created_at") == [
+        ("recovery_code", "signed_in", None),
+        ("recovery_code", "refused", "used_code"),
+        ("recovery_code", "signed_in", None),
+    ]
+
+
+async def test_it_may_be_typed_in_many_ways(app: FastAPI, recovery_codes: list[str]) -> None:
+    def with_letters(code: str) -> str:
+        return code.replace("0", "O").replace("1", "I")
+
+    ways = [
+        recovery_codes[0].lower(),
+        recovery_codes[1].replace("-", ""),
+        f" {recovery_codes[2].replace('-', ' ')} ",
+        *(with_letters(code) for code in recovery_codes[3:6]),
+        *(with_letters(code).lower().replace("i", "l") for code in recovery_codes[6:]),
+    ]
+    for left, typed in zip(range(9, -1, -1), ways, strict=True):
+        assert await recover(Browser(app), typed) == in_with(left), typed
+
+
+async def test_it_needs_the_right_email_and_password_and_is_not_used_up_without_them(
+    app: FastAPI, recovery_codes: list[str], sql: Sql
+) -> None:
+    code = recovery_codes[0]
+    assert await recover(Browser(app), code, password="another password") == NO
+    assert await recover(Browser(app), code, email="ben@example.com") == NO
+    assert await reasons(sql) == ["wrong_password", "wrong_email"]
+    assert await counted(sql) == (0, False)
+    assert await recover(Browser(app), code) == in_with(9)
+
+
+async def test_wrong_codes_of_both_kinds_are_counted_together(
+    app: FastAPI, phone: Phone, recovery_codes: list[str], sql: Sql
+) -> None:
+    browser = Browser(app)
+    assert await recover(browser, recovery_codes[0]) == in_with(9)
+    assert await sign_in(Browser(app), phone.wrong_code()) == NO
+    assert await recover(Browser(app), "0000-0000") == NO
+    assert await is_in(browser)
+    assert await recover(Browser(app), recovery_codes[0]) == NO
+    assert await counted(sql) == (3, True)
+    assert not await is_in(browser)
+    assert await reasons(sql) == [None, "wrong_code", "wrong_code", "used_code"]
+    assert await recover(browser, recovery_codes[1]) == in_with(8, "new_password")
+
+
+async def test_the_same_code_five_times_at_once_lets_only_one_in(
+    app: FastAPI, recovery_codes: list[str], sql: Sql
+) -> None:
+    answers = await asyncio.gather(*(recover(Browser(app), recovery_codes[0]) for _ in range(5)))
+    assert answers.count(in_with(9)) == 1 and answers.count(NO) == 4
+    assert sorted(await reasons(sql), key=str) == [None, *["used_code"] * 4]
+    assert await sql("SELECT count(*) FROM recovery_code WHERE used_at IS NOT NULL") == [(1,)]
+
+
+async def test_every_no_is_the_same_work(
+    app: FastAPI, recovery_codes: list[str], calculations: list[str], commands: list[str]
+) -> None:
+    await recover(Browser(app), recovery_codes[0])
+    work = []
+    for code, changed in (
+        (recovery_codes[1], {"email": "ben@example.com"}),
+        (recovery_codes[1], {"password": "another password"}),
+        ("0000-0000", {"password": "another password"}),
+        ("0000-0000", {}),
+        (recovery_codes[0], {}),
+        ("0000-0000", {}),
+    ):
+        calculations.clear()
+        commands.clear()
+        assert await recover(Browser(app), code, **changed) == NO
+        work.append((list(calculations), list(commands)))
+    assert len(work[0][0]) == 2
+    assert all(one == work[0] for one in work)
+
+
+async def test_it_still_works_when_the_server_key_is_lost(app: FastAPI, recovery_codes: list[str]) -> None:
+    app.state.server_key = ServerKey(SecretStr("B" * 43 + "="))
+    assert await recover(Browser(app), recovery_codes[0]) == in_with(9)
+
+
+async def test_before_the_setup_is_finished_it_does_not_work(
+    app: FastAPI, recovery_codes: list[str], sql: Sql
+) -> None:
+    await sql("UPDATE owner SET setup_finished_at = NULL")
+    assert await recover(Browser(app), recovery_codes[0]) == NO
+    assert await reasons(sql) == ["setup_not_finished"]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"recovery_code": ""},
+        {"recovery_code": "7Q4K-9ZX"},
+        {"recovery_code": "7Q4K-9ZXCD"},
+        {"recovery_code": "UUUU-UUUU"},
+        {"recovery_code": "\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668"},
+        {"recovery_code": "7Q4K9ZX\ud800"},
+        {"recovery_code": "7Q4K9ZXC" + " " * 13},
+        {"password": "p" * 201},
+        {"password": "\ud800"},
+        {"email": "e" * 255},
+    ],
+)
+async def test_wrong_input_is_refused_before_anything_is_calculated(
+    changed: dict[str, str], app: FastAPI, recovery_codes: list[str], sql: Sql, calculations: list[str]
+) -> None:
+    fields = {"email": EMAIL, "password": PASSWORD, "recovery_code": recovery_codes[0]} | changed
+    answer = await Browser(app).post("/auth/recovery-code", fields)
+    assert (answer.status_code, answer.json()["code"]) == (422, "validation_failed")
+    assert answer.json()["fields"][0]["loc"] == ["body", *changed]
+    assert calculations == [] and await reasons(sql) == []
+
+
+async def test_no_code_gets_into_the_log(
+    app: FastAPI, recovery_codes: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    await recover(Browser(app), recovery_codes[0])
+    await recover(Browser(app), recovery_codes[0])
+    await recover(Browser(app), recovery_codes[0] + "X")
+    log = "".join(capsys.readouterr())
+    assert log.count('"request"') >= 3
+    assert recovery_codes[0] not in log and recovery_codes[0].replace("-", "") not in log
+
+
+async def test_the_app_still_works_beside_them(app: FastAPI, phone: Phone, recovery_codes: list[str]) -> None:
+    assert await recover(Browser(app), recovery_codes[0]) == in_with(9)
+    assert await sign_in(Browser(app), phone.code()) == DONE

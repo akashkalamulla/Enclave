@@ -10,8 +10,8 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Response
-from pydantic import BaseModel
-from sqlalchemy import insert, literal, select, update
+from pydantic import BaseModel, SecretStr
+from sqlalchemy import func, insert, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.dml import ReturningUpdate
 
@@ -19,6 +19,7 @@ from enclave.auth import totp
 from enclave.auth.attempts import LoginAttempt
 from enclave.auth.fields import AppCode, Input, TypedEmail, TypedPassword
 from enclave.auth.parts import Parts, ServerParts
+from enclave.auth.recovery import RecoveryCode, RecoveryCodeText, codes_left
 from enclave.auth.sessions import AuthMethod, end_all_sessions, start_session
 from enclave.db import DbSession
 from enclave.errors import Refused, may_answer
@@ -42,10 +43,20 @@ class WithApp(Credentials):
     code: AppCode
 
 
+class WithRecoveryCode(Credentials):
+    recovery_code: RecoveryCodeText
+
+
 class SignedInBody(BaseModel):
     """`new_password`: the tripwire has fired. This session can only set a new password."""
 
     next: Literal["done", "new_password"]
+
+
+class RecoveredBody(SignedInBody):
+    """Only after the sign-in: before it, the number would tell a stranger something."""
+
+    codes_left: int
 
 
 @dataclass(frozen=True)
@@ -69,6 +80,18 @@ async def sign_in_with_app(
     code = _code_of_app(parts, owner, body.code)
     mistake = await _mistake_before_the_code(parts, owner, body)
     return SignedInBody(next=await _decide(session, response, owner, mistake, code))
+
+
+@router.post("/auth/recovery-code", responses=may_answer(401, 422, 503))
+async def sign_in_with_recovery_code(
+    body: WithRecoveryCode, parts: ServerParts, session: DbSession, response: Response
+) -> RecoveredBody:
+    """Email, password and one recovery code, for who has no phone at hand."""
+    owner = await _finished_owner(parts, session, AuthMethod.RECOVERY_CODE)
+    code = await _recovery_code(parts, owner, body.recovery_code)
+    mistake = await _mistake_before_the_code(parts, owner, body)
+    next_step = await _decide(session, response, owner, mistake, code)
+    return RecoveredBody(next=next_step, codes_left=await codes_left(session))
 
 
 async def _finished_owner(parts: Parts, session: AsyncSession, method: AuthMethod) -> Owner:
@@ -95,6 +118,22 @@ def _code_of_app(parts: Parts, owner: Owner, typed: str) -> TypedCode:
         .where(Owner.totp_last_step < step)
         .values(totp_last_step=step)
         .returning(Owner.id),
+    )
+
+
+async def _recovery_code(parts: Parts, owner: Owner, typed: SecretStr) -> TypedCode:
+    async with parts.sessions() as session:
+        ours = list(await session.scalars(select(RecoveryCode.code_hash)))
+    # All codes have the same salt. So one calculation shows if this is one of them.
+    # Without any code there is no salt. Then another one does, because nothing can be found anyway
+    hashed = await parts.passwords.hash_like(typed, ours[0] if ours else owner.password_hash)
+    return TypedCode(
+        method=AuthMethod.RECOVERY_CODE,
+        known=hashed in ours,
+        use_up=update(RecoveryCode)
+        .where(RecoveryCode.code_hash == hashed, RecoveryCode.used_at.is_(None))
+        .values(used_at=func.now())
+        .returning(RecoveryCode.id),
     )
 
 
