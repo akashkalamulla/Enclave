@@ -103,7 +103,7 @@ Microsoft Authenticator's tap-to-approve only works for Microsoft accounts. Encl
 
 ## D17 · Audit: hash-chained, INSERT-only, weekly signed head
 
-`hash = SHA-256(prev_hash ‖ canonical_json(event))`, written in the same transaction as the action. The DB role and a trigger block edits. A weekly Ed25519 signature of the head is emailed off-server, so even full server access can't quietly rewrite history.
+`hash = SHA-256(prev_hash ‖ canonical_json(event))`, written in the same transaction as the action. The DB role and a trigger block edits. A weekly Ed25519 signature of the head is emailed off-server, so even full server access can't quietly rewrite history. What the log holds, how long, and what the check finds: D37.
 
 ## D18 · Share links: the key in the URL fragment
 
@@ -274,3 +274,27 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
 - **Accepted for a short time:** until feature 6, nothing stops a thief with the email and the password from guessing codes for hours. Feature 6 limits this for the whole account. How, and until when, is in [`handover.md`](../handover.md).
 - **Cost:** a thief has two tries between two sign-ins of the owner without an alarm. Each one leaves a trace, and from feature 5 on also an alert.
 - **This replaces** "a correct password with a wrong code fires the tripwire" in D15. The rest of D15 stays.
+
+## D37 · The audit log stays forever, and what it can and can't show
+
+- **Context:** D17 says how the chain works, but not how long entries stay, what the check finds, or what an entry may hold. A chain alone does not notice when the last entries are missing. And the screen shows file names, which the server must never know.
+- **Decision (owner, 2027-01-01):**
+  1. **Entries stay forever.** Nothing deletes or changes them, also not the server. The guard in the database refuses UPDATE, DELETE and TRUNCATE for every role.
+  2. **The check finds** a changed entry, a missing one in the middle, and missing ones at the end. So the newest number and hash also stand in a place of their own, `audit_head`. The numbers have no gaps: a `bigserial` skips a number when a request is undone, so the next number is taken while the row of `audit_head` is locked.
+  3. **The columns for IP, country and device** exist from the start and belong to the hash, but stay empty. Feature 6 fills IP and country, feature 8 the device.
+  4. **No file names, folder names, email addresses, passwords, codes or tokens.** For a file there is only its id, and the browser finds the name. The page also makes groups like "Wrong password ×5": the log has one entry for each event.
+- **Smaller rules, also with the owner's yes:**
+  - One request writes one entry. The third wrong code is one entry `tripwire_fired` with the reason in it. So it takes as long as every other "no", and nobody can measure that the password was right. A sign-in with a recovery code is one entry `recovery_code_used`.
+  - `actor` has a new word, `unknown`, for somebody who is not signed in. It may also be the owner with a typing mistake.
+  - A sign-in before the setup is finished is refused too, and gets an entry.
+  - Plain text in `details` is refused while the server runs, not only by the type check. A name that gets in by mistake could never be removed.
+  - Undoing the migration is refused while the log has an entry.
+  - Signing out writes one entry, also when two requests do it at the same moment.
+- **Blocked requests** (feature 6): one entry for each address in a period of time, for every reason: a lockout, a ban, the country, Tor or a VPN. Otherwise every stranger could make a log longer that is never deleted. Every single try is a row in `login_attempt`, where old rows are deleted.
+- **The known limits:**
+  - **Who controls the whole database can rewrite the whole chain,** with a new `audit_head`. Only the signed weekly copy of feature 17 shows that.
+  - Who breaks into the running server can add wrong entries, but can't change old ones.
+  - Who changes an entry and also calculates its hash again is found at the next entry: the check names the number after it.
+  - The check names only the first break. A broken log stays broken.
+- **Accepted for a short time:** until feature 6, everybody who can reach the sign-in can make the log longer. Today that is only the owner's PC.
+- **This adds to** D17, and replaces "every blocked request gets an audit event" in `02-security-model.md`.

@@ -30,7 +30,7 @@ For everybody who plans or builds a feature.
 
 These are not in `spec/11-open-questions.md`.
 
-- **4:** the audit log has to know eight places of feature 3, each in the same transaction: setup started and authenticator on (`auth/setup.py`), signed in, sign-in refused, tripwire and recovery code used (all four in `_decide` in `auth/sign_in.py`), password changed (`auth/new_password.py`), signed out (`auth/sessions.py`).
+- **5:** `alert_delivery` points to an entry of the audit log by its number (`audit_seq`). The kinds that already exist are in `api/src/enclave/events.py`.
 - **6, a limit for the whole account** (decided by the owner on 2027-01-01). Until it is built, somebody with the email and the password can guess codes for hours, also after the tripwire, and a lucky guess could set a new password.
   - After too many wrong codes, codes **from the app** are refused for a while, **from every address**. A limit for one address is not enough, because a thief can use many.
   - A recovery code still works in that time, and later a passkey too, because nobody can guess those. So a thief can't guess for hours, and can't lock the owner out either.
@@ -38,8 +38,14 @@ These are not in `spec/11-open-questions.md`.
   - **It must be in production before anything other than the owner's PC can reach Enclave, and before Enclave holds real files.**
 - **6, the whole request has no longest size yet.** Each typed text has one, but the server first reads the whole request into its memory. So one huge request can fill it, also without a sign-in. It needs a limit for every route (413), and the routes for the pieces of a file (feature 12) a larger one of their own. **It must be there at the same time as the limit for the whole account.**
 - **6:** anybody can fill the waiting line for passwords (2 at work, 20 in line). Then the owner gets `503 busy` too. The limit for one address must come before the calculation.
+- **6, the audit log** (decided by the owner on 2027-01-01, D37). Entries stay forever, so a stranger must not be able to make the log longer without end.
+  - **Blocked requests get one entry for each address in a period of time,** not one for each request. This counts for every reason: a lockout, a ban, the country, Tor or a VPN. The alert comes with that entry.
+  - Every single try stays in `login_attempt`, where old rows can be deleted. The chart of blocked attempts and "5 tries" count there.
+  - Open: how long the period is, and what happens with an attacker who uses very many addresses. Raise it before the plan.
+  - Feature 6 also fills the columns `ip` and `country`, and adds the search of `GET /audit` ("Filter by IP, device or file").
 - **6:** nobody deletes old rows of `login_attempt` and `session` yet. "8 of 10 left" on the Security page needs a field in `GET /security`.
 - **7:** these wait for step-up: a new or removed authenticator, 10 new recovery codes, a normal change of the password. Until then, who loses the phone has only the recovery codes, and who closes the page before the codes are saved has none. Removing the authenticator must never open `POST /setup` again: that is why `setup_finished_at` is a column of its own. And a passkey of an unfinished owner must go away when the setup starts again.
+- **8:** fills the column `device` of the audit log.
 - **8:** a recovery code always needs the password, also after a sign-in with a passkey. Who signs in again in the same browser leaves the old session open for up to 30 minutes, so the list of devices shows this browser twice. No feature in the build plan makes `DELETE /sessions/{id}` and `POST /sessions/revoke-others` ("Sign out" and "Sign out other devices").
 - **3 and 16:** the page for the receiver of a share must show the file name before the password, but the API gives it only after the unlock.
 - **8:** a session cookie can't be set over a WebSocket. It needs an HTTP route "complete sign-in" and a token for the time before the session. A bug inside a WebSocket gets no code like `E-7Q4K` yet, because `AnswerMiddleware` handles only HTTP.
@@ -47,10 +53,12 @@ These are not in `spec/11-open-questions.md`.
 - **8 and 10:** "Sign out everywhere" on the phone has no route that also ends the phone's own session.
 - **9:** stored keys, names and chunks have no format number. With one, old files stay readable when a format changes (private design, section 8). Changing the vault key has no place in the build plan, no key version, and no rule for a change that stops halfway. It also needs the recovery key typed in, or a new kit. `POST /vault/recovery` is public but happens after sign-in. `POST /setup` is open to the first visitor.
 - **10:** "Passkey to open" can be bypassed: the flags of `PATCH /folders/{id}` need only a session, and so does a move to a folder with the same storage rule. `/folders/tree` and `/starred` also show locked items.
+- **12 and 16:** add the groups `files` and `sharing` to `GET /audit`. An entry holds only the id of a file, never its name.
 - **12:** the file id is part of each encrypted chunk, but it is missing in `POST /uploads` and in `upload_session`. `manifest_enc` has no key and no defined content. Going on after a stop by "hash of the first chunk" can't work with random nonces. `clean_uploads` forgets pieces that are already on the clouds. The server learns the exact file size.
 - **14, the screens:** the strict page rules (CSP) block the PDF preview through `blob:`. Chrome can't show HEIC photos of an iPhone.
 - **15:** stars are encrypted in `02` but plain in `04`. "Keep history", "Sync now" and the recent list on the page "All files" have no route or column.
 - **16:** only the hash of a share link is stored, so "Copy link" later is impossible. Not defined: how long an unlocked share stays open, and what counts as a download.
+- **17:** the check of the audit log names only the first break. So a broken log stays broken, and a second change later in it is not seen. The signed copy must also hold the newest number.
 - **17:** the weekly full check downloads the whole pool. That can use up MEGA's download limit (see "Solve first" in feature 17 of `spec/07-build-plan.md`).
 - **18:** the backups leave out `secrets/`. Without `server_master_key` the codes of the authenticator app stop working, and only the recovery codes are left. Old backups keep keys that were deleted on purpose, because no rule says when a backup is deleted. The live Enclave must show open big updates and the end of repairs (D33) in `enclave status` and in its alerts. And GitHub stops weekly jobs in a public repository after 60 days without activity: then the log of D33 stands still, and nobody hears about it. The live phase needs an answer to that.
 

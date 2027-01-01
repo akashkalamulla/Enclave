@@ -8,7 +8,8 @@
 | **Account code** | A short id for a storage account: **G1, G2, G3…** (Google Drive), **M1…** (MEGA). In the UI a star means a primary account, and a dashed outline means a free account |
 | **Argon2id** | A memory-hard password hashing and key derivation function. Browser: passphrase → KEK (256 MiB, 3 passes). Server: owner password and recovery code hashes, share password verifiers |
 | **Audit log** | The append-only, hash-chained list of every security-relevant event (`audit_event`) |
-| **Chain verified** | `POST /audit/verify` recomputed every hash and found no break |
+| **Chain verified** | `POST /audit/verify` recomputed every hash, found no break and no gap, and the last entry is the one in `audit_head` |
+| **Chain head** | The newest entry of the audit log. Its number and hash also stand in `audit_head`, so nobody can take away the last entries unseen |
 | **Chunk** | 4 MiB of ciphertext (nonce + ciphertext + tag): the unit the browser encrypts and uploads |
 | **Crypto worker** | The dedicated Web Worker that holds every key and does all encryption; the only place keys exist |
 | **Crypto-shredding** | Destroying a file's wrapped key so any remaining ciphertext (e.g. in a provider's trash) can never be decrypted |

@@ -659,6 +659,8 @@ Each one asks for the passkey before it saves.
 - **Top blocked sources** with their state (Banned, Locked 24 h). **Manage ban list**.
 - **Alert delivery (last 24 h):** each channel, "8 sent · all delivered · median 3 s", and the latest alert. **Alert settings**.
 - **Audit log:** tabs All · Sign-ins · Blocked · Sharing · Files · Keys & settings. Range Today / **Last 7 days** / Last 30 days. Columns: Time · Event (title + detail) · Device & location · Result (OK, Allowed, Approved, Blocked, Failed, plus "Alerted") · Entry hash (`a91f…0c2e`). **Show older entries**.
+- **The page makes the names and the groups** (D37). The log has one entry for each event, and for a file only its id. The page finds the name in the opened vault, and puts five equal entries together as "Wrong password ×5". "Blocked" shows every entry with this result.
+- Blocked requests have one entry for each address in a period of time, not one for each request. The bar chart and "5 tries" count `login_attempt`.
 - Storage events are listed under "Keys & settings" **(proposed)**: label changed, account not answering, repair started and finished, account removed. One entry for each change, not one for each file.
 
 **API:** `GET /audit`, `POST /audit/verify`, `GET /audit/export`, `GET /activity/summary`, `GET /alerts/delivery`, `GET|POST /security/bans`.
