@@ -43,7 +43,7 @@ Only this PC can reach these addresses.
 | `docker compose down` | Stops everything. The data stays |
 | `docker compose down -v` | Stops everything and deletes the **test data** of the building copy, nothing else |
 
-When you save a file, the server, the worker and the page take it in by themselves. The worker needs about 5 seconds for it.
+When you save a file, the server, the worker and the page take it in by themselves. The worker needs up to 10 seconds for it.
 
 ## The way of a change
 

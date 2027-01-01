@@ -82,23 +82,24 @@ Enclave has a second program now, the worker. It does what no request should wai
 
 ## How to test it by hand
 
-1. New secret files, only the first time. In `C:\Enclave`, one after another: `docker compose down`, `docker compose run --rm tools python /docker/dev_secrets.py`, `docker compose up --build`. This never changes a secret file that is there.
-2. In a second PowerShell window: `docker compose exec api python tests/try_it.py 5`. It needs about 40 seconds. It uses only the database `enclave_test`, with its own worker, and at the end it shows that your own `enclave` is the same as before.
-3. Open `http://localhost:8025`. The ten newest emails are from this run. None holds a link.
+1. New secret files, only the first time. In `C:\Enclave`, one after another: `docker compose down`, `docker compose run --rm tools python /docker/dev_secrets.py`, `docker compose up --build -d --wait`. This never changes a secret file that is there.
+2. `docker compose exec api python tests/try_it.py 5`. It needs about 40 seconds. It uses only the database `enclave_test`, with its own worker, and at the end it shows that your own `enclave` is the same as before.
+3. Open `http://localhost:8025`. The ten newest emails are from this run. None holds a link: a search for `http` finds nothing.
 4. Try an address that no email can go out to. The answer is 422, and nothing is saved:
 
    ```powershell
-   curl.exe -i -H "Content-Type: application/json" -d '{\"email\":\"anna@example,com\",\"password\":\"only-a-test-password\"}' http://localhost:5173/api/v1/setup
+   curl.exe -s -i -H "Content-Type: application/json" -d '{\"email\":\"anna@example,com\",\"password\":\"only-a-test-password\"}' http://localhost:5173/api/v1/setup
    ```
 
-5. "Save" a file of the server. The worker sees it, ends, and Docker starts it again after about 5 seconds. The second command shows `code_changed` and `worker_started`:
+5. "Save" a file of the server. The worker sees it and ends, and Docker starts it again. After 20 seconds, the last two lines of its log are `code_changed` and `worker_started`:
 
    ```powershell
    (Get-Item api\src\enclave\__init__.py).LastWriteTime = Get-Date
+   Start-Sleep 20
    docker compose logs --tail 2 worker
    ```
 
-6. Switch Redis off, and start the command of step 2 again. The first email comes anyway. Then it says WRONG, and that is right: without Redis, nobody can tell an open page that something has happened.
+6. Switch Redis off, and start the command of step 2 again. It says WRONG at the page that listens, and stops there. That is right: without Redis, nobody can tell an open page that something has happened. But both emails up to this point have come. The lines in `{ }` are the log: each part says once that Redis is gone.
 
    ```powershell
    docker compose stop redis
