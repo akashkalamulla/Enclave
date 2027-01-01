@@ -11,6 +11,8 @@ SETTINGS = Settings(
     enclave_env="prod",
     enclave_version="0.1.0",
     db_app_url=SecretStr("postgresql+asyncpg://nobody:nothing@127.0.0.1:1/enclave_test"),
+    # 32 zero bytes in base64
+    server_master_key=SecretStr("A" * 43 + "="),
 )
 
 

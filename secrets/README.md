@@ -14,6 +14,9 @@ docker compose run --rm tools python /docker/dev_secrets.py
 | `postgres_password` | The admin password of the database. Only PostgreSQL and the helper `db-roles` get it |
 | `db_app_url` | The address of the database with the role `enclave_app`. The server uses it. It can't change a table |
 | `db_migrate_url` | The same with the role `enclave_migrate`. Only the migrations use it, and while building the tests |
+| `server_master_key` | The key of the server. It locks the small secrets that the server must read again, like the key of your authenticator app. Only the server gets it. It can't open your files |
+
+**Never delete `server_master_key` while you use this Enclave.** With a new one, the server can't read the key of your authenticator app any more, and its codes stop working. Then only your recovery codes are left.
 
 **A new password for one of the two roles:** `docker compose down`, delete its file, make it again with the command above, start. The helper `db-roles` tells the database at every start. This does not work for `postgres_password`: PostgreSQL takes it only once, when its data is new.
 

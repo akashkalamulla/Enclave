@@ -12,6 +12,7 @@ from enclave.db import database_answers, make_engine
 from enclave.errors import install_error_handlers
 from enclave.logs import configure_logging
 from enclave.middleware import AnswerMiddleware
+from enclave.server_key import ServerKey
 
 
 def create_app(settings: Settings | None = None, checks: Sequence[health.Check] | None = None) -> FastAPI:
@@ -28,6 +29,7 @@ def create_app(settings: Settings | None = None, checks: Sequence[health.Check] 
     # Off: the pages that list every address of the server. They would help an attacker
     app = FastAPI(title="Enclave", docs_url=None, redoc_url=None, openapi_url=None, lifespan=close_at_the_end)
     app.state.settings = settings
+    app.state.server_key = ServerKey(settings.server_master_key)
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.health_checks = [database_answers(engine)] if checks is None else list(checks)
     install_error_handlers(app)

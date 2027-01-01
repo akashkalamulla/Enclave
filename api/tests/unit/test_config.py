@@ -1,3 +1,4 @@
+import base64
 import traceback
 from pathlib import Path
 
@@ -6,6 +7,16 @@ import pytest
 from enclave.config import SettingsError, load_settings, read_secrets
 
 ADDRESS = "postgresql+asyncpg://enclave_app:geheim@postgres:5432/enclave"
+# "geheim" four times and 8 more bytes, in base64
+KEY = base64.b64encode(b"geheim" * 4 + b"12345678").decode()
+
+
+@pytest.fixture
+def secrets(tmp_path: Path) -> Path:
+    """A folder with every secret file of the server, all of them good."""
+    (tmp_path / "db_app_url").write_text(ADDRESS)
+    (tmp_path / "server_master_key").write_text(KEY)
+    return tmp_path
 
 
 def test_without_settings_the_strict_mode_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -29,14 +40,19 @@ def test_a_wrong_setting_stops_the_start(name: str, value: str, monkeypatch: pyt
 
 
 @pytest.mark.parametrize("end", ["", "\n", "\r\n"])
-def test_a_secret_file_may_end_with_a_line_break(end: str, tmp_path: Path) -> None:
-    (tmp_path / "db_app_url").write_bytes((ADDRESS + end).encode())
-    assert load_settings(tmp_path).db_app_url.get_secret_value() == ADDRESS
+def test_a_secret_file_may_end_with_a_line_break(end: str, secrets: Path) -> None:
+    (secrets / "db_app_url").write_bytes((ADDRESS + end).encode())
+    (secrets / "server_master_key").write_bytes((KEY + end).encode())
+    settings = load_settings(secrets)
+    assert settings.db_app_url.get_secret_value() == ADDRESS
+    assert settings.server_master_key.get_secret_value() == KEY
 
 
-def test_a_missing_secret_file_stops_the_start(tmp_path: Path) -> None:
-    with pytest.raises(SettingsError, match="secrets/db_app_url"):
-        load_settings(tmp_path)
+@pytest.mark.parametrize("name", ["db_app_url", "server_master_key"])
+def test_a_missing_secret_file_stops_the_start(name: str, secrets: Path) -> None:
+    (secrets / name).unlink()
+    with pytest.raises(SettingsError, match=f"secrets/{name}"):
+        load_settings(secrets)
 
 
 def test_a_folder_an_empty_file_and_a_file_of_another_kind_count_as_missing(tmp_path: Path) -> None:
@@ -64,21 +80,35 @@ def test_a_folder_an_empty_file_and_a_file_of_another_kind_count_as_missing(tmp_
         ADDRESS + "?ssl=geheim",
     ],
 )
-def test_an_address_that_is_none_names_the_file_and_not_its_text(wrong: str, tmp_path: Path) -> None:
-    (tmp_path / "db_app_url").write_text(wrong)
+def test_an_address_that_is_none_names_the_file_and_not_its_text(wrong: str, secrets: Path) -> None:
+    (secrets / "db_app_url").write_text(wrong)
     with pytest.raises(SettingsError, match="secrets/db_app_url") as error:
-        load_settings(tmp_path)
+        load_settings(secrets)
     assert "geheim" not in all_the_text(error)
 
 
-def test_an_environment_variable_is_never_a_secret(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "wrong", ["geheim!", KEY[:-4], f"{KEY}\n{KEY}", base64.b64encode(b"x" * 31).decode()]
+)
+def test_a_server_key_that_is_none_names_the_file_and_not_its_text(wrong: str, secrets: Path) -> None:
+    (secrets / "server_master_key").write_text(wrong)
+    with pytest.raises(SettingsError, match=r"secrets/server_master_key.*32 bytes") as error:
+        load_settings(secrets)
+    text = all_the_text(error)
+    assert wrong not in text and "geheim" not in text
+
+
+def test_an_environment_variable_is_never_a_secret(secrets: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DB_APP_URL", ADDRESS.replace("geheim", "from_the_environment"))
-    with pytest.raises(SettingsError, match="secrets/db_app_url"):
-        load_settings(tmp_path)
-    (tmp_path / "db_app_url").write_text(ADDRESS)
-    settings = load_settings(tmp_path)
+    monkeypatch.setenv("SERVER_MASTER_KEY", base64.b64encode(b"x" * 32).decode())
+    settings = load_settings(secrets)
     assert settings.db_app_url.get_secret_value() == ADDRESS
-    assert "geheim" not in repr(settings)
+    assert settings.server_master_key.get_secret_value() == KEY
+    assert "geheim" not in repr(settings) and KEY not in repr(settings)
+    for name in ("db_app_url", "server_master_key"):
+        (secrets / name).unlink()
+    with pytest.raises(SettingsError, match=r"secrets/db_app_url, secrets/server_master_key"):
+        load_settings(secrets)
 
 
 def all_the_text(error: pytest.ExceptionInfo[SettingsError]) -> str:

@@ -174,8 +174,8 @@ At the end: delete the entry "Enclave: test@example.com" in your app.
 
 Format 1: `0x01`, nonce (12), the locked data key (48), nonce (12), the locked secret with its tag. AES-256-GCM both times. The format number and the purpose belong to what is checked.
 
-- [ ] **Step 1: Tests first.** What is locked can be opened. Twice the same secret looks different each time. One changed byte, another purpose, another key or another format number: refused. A fixed example from a file in `api/tests/examples/` opens, so format 1 stays readable. A secret file with 31 bytes or with no base64: the start stops and names `secrets/server_master_key`, never its content. `dev_secrets` makes it with 32 bytes. `check_compose`: only `api` gets it.
-- [ ] **Step 2:** Write the code, see them pass, start both builds, commit.
+- [x] **Step 1: Tests first.** What is locked can be opened. Twice the same secret looks different each time. One changed byte, another purpose, another key or another format number: refused. A fixed example from a file in `api/tests/examples/` opens, so format 1 stays readable. A secret file with 31 bytes or with no base64: the start stops and names `secrets/server_master_key`, never its content. `dev_secrets` makes it with 32 bytes. `check_compose`: only `api` gets it.
+- [x] **Step 2:** Write the code, see them pass, start both builds, commit.
 
 ### Task 3: Passwords, slow on purpose
 

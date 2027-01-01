@@ -14,6 +14,7 @@ SECRET_WORDS = ("PASSWORD", "SECRET", "TOKEN", "KEY")
 # Who may have the two strong keys of the database. In the building copy, the tests in api need the second one
 ADMIN_PASSWORD_FOR = {"postgres", "db-roles"}
 MIGRATE_KEY_FOR = {"db-roles", "migrate"}
+SERVER_KEY_FOR = {"api"}
 
 
 def problems(config: dict[str, Any]) -> list[str]:
@@ -44,6 +45,8 @@ def _problems_of_one(name: str, service: dict[str, Any], real_build: bool) -> li
         found.append("it gets the secret postgres_password, the admin password of the database")
     if real_build and "db_migrate_url" in secrets and name not in MIGRATE_KEY_FOR:
         found.append("it gets the secret db_migrate_url, and with that it could change tables")
+    if "server_master_key" in secrets and name not in SERVER_KEY_FOR:
+        found.append("it gets the secret server_master_key, and only the server may open what it locks")
     return found
 
 
