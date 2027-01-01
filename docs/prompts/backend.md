@@ -27,8 +27,9 @@ Start:
    - dev has something that production does not have (git log --oneline
      origin/production..origin/dev), or GitHub has no production yet: it waits for my test.
      Go to step 8.
-   - The robot has open small updates (git fetch --prune, then git branch -r --list
-     "origin/dependabot/*"): they come before the next feature. Go to "Small updates".
+   - The robot has open small updates (git fetch --prune, then
+     git branch -r --no-merged origin/dev --list "origin/dependabot/*"): they come before the next
+     feature. Go to "Small updates".
    - Otherwise the first open box in docs/plans/backend.md is next.
 3. Look into the log, without a sign-in, and also at the comments of each issue:
    https://api.github.com/repos/akashkalamulla/Enclave/issues?state=open&labels=big-update
