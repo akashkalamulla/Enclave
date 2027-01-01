@@ -253,8 +253,8 @@ Format 1: `0x01`, nonce (12), the locked data key (48), nonce (12), the locked s
 
 ### Task 11: Review, checks, note
 
-- [ ] **Step 1:** `clean-code` as a review of the whole branch. Break every rule once on purpose, to see that a test notices it.
-- [ ] **Step 2:** Every command under "All checks" ends with 0. Also once with an empty database.
-- [ ] **Step 3:** The note `docs/features/03-password-and-code.md` with the part "Skills", `README.md`, the box in `docs/plans/backend.md`, commit.
+- [x] **Step 1:** `clean-code` as a review of the whole branch. Break every rule once on purpose, to see that a test notices it.
+- [x] **Step 2:** Every command under "All checks" ends with 0. Also once with an empty database.
+- [x] **Step 3:** The note `docs/features/03-password-and-code.md` with the part "Skills", `README.md`, the box in `docs/plans/backend.md`, commit.
 
 The next steps have no box, because git and GitHub show them: push, green, merge into `dev`, green, the owner's test, the owner's yes, `production`.
