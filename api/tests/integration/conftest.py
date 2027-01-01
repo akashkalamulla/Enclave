@@ -5,11 +5,14 @@ from typing import Any
 import database
 import pyotp
 import pytest
+import redis_server
 from argon2 import PasswordHasher
 from audit_log import commands_after_the_log
 from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, PASSWORD, SETTINGS, Sql
+from pydantic import SecretStr
+from redis.asyncio import Redis
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -34,12 +37,20 @@ def clock() -> Clock:
 
 
 @pytest.fixture
-async def app(clock: Clock) -> AsyncIterator[FastAPI]:
+def redis_url() -> SecretStr:
+    """For the server. Nobody answers there, and everything must work anyway.
+    A file of tests can put the real one here."""
+    return SETTINGS.redis_url
+
+
+@pytest.fixture
+async def app(clock: Clock, redis_url: SecretStr) -> AsyncIterator[FastAPI]:
     """The server with the test database, started and stopped like the real one.
 
     In every test it also watches that the audit log comes last.
     """
-    app = create_app(SETTINGS.model_copy(update={"db_app_url": database.address("db_app_url")}))
+    own = {"db_app_url": database.address("db_app_url"), "redis_url": redis_url}
+    app = create_app(SETTINGS.model_copy(update=own))
     app.state.clock = clock
     late = commands_after_the_log(app.state.sessions.kw["bind"])
     async with app.router.lifespan_context(app):
@@ -77,6 +88,15 @@ def sql(tables: None, migrator: AsyncEngine) -> Sql:
             return list(result) if result.returns_rows else []
 
     return run
+
+
+@pytest.fixture
+async def redis() -> AsyncIterator[Redis]:
+    """The real one, but only with our own number. It is empty at the start and at the end."""
+    async with Redis.from_url(redis_server.address().get_secret_value()) as client:
+        await client.flushdb()
+        yield client
+        await client.flushdb()
 
 
 @pytest.fixture(scope="session")

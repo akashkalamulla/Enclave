@@ -97,6 +97,7 @@ def _spot(exc: BaseException) -> tuple[str, int | None]:
 def error_ref(exc: BaseException) -> str:
     """The code of a bug, like "E-7Q4K". It comes from the type and the place, not from the text or the line.
     So the same bug keeps its code in the next version."""
+    exc = _itself(exc)
     kind = f"{type(exc).__module__}.{type(exc).__qualname__}"
     digest = hashlib.sha256(f"{kind}@{error_place(exc)}".encode()).digest()
     number = int.from_bytes(digest[:4])
@@ -105,10 +106,18 @@ def error_ref(exc: BaseException) -> str:
 
 def log_bug(event: str, exc: BaseException) -> str:
     """Write a bug into the log, and return its code. The text of the bug stays out of `prod`."""
+    exc = _itself(exc)
     ref = error_ref(exc)
     place, line = _spot(exc)
     _log.error(event, ref=ref, kind=type(exc).__name__, place=place, line=line, exc_info=exc)
     return ref
+
+
+def _itself(exc: BaseException) -> BaseException:
+    """Without the groups around it. A task group packs every error into one, also a single error."""
+    while isinstance(exc, BaseExceptionGroup) and len(exc.exceptions) == 1:
+        exc = exc.exceptions[0]
+    return exc
 
 
 def install_error_handlers(app: FastAPI) -> None:

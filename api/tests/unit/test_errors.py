@@ -172,3 +172,21 @@ def test_a_bug_without_a_request_has_a_code_in_the_log_too(capsys: pytest.Captur
 
 def test_an_error_that_was_never_raised_has_a_code_too() -> None:
     assert error_place(ValueError("holiday.jpg")) == "unknown"
+
+
+def test_a_bug_keeps_its_code_when_a_group_carries_it(capsys: pytest.CaptureFixture[str]) -> None:
+    """A task group packs every error into a group. Its own place and kind would say nothing."""
+
+    def packed(text: str) -> None:
+        raise ExceptionGroup("tasks", [ExceptionGroup("inside", [caught(open_a, text)])])
+
+    configure_logging(SETTINGS)
+    bug = caught(open_a, "holiday.jpg")
+    assert log_bug("job_broke", caught(packed, "holiday.jpg")) == error_ref(bug)
+    line = log_lines(capsys)["job_broke"]
+    assert (line["kind"], line["place"]) == ("ValueError", error_place(bug))
+
+
+def test_a_group_with_two_bugs_is_a_bug_of_its_own() -> None:
+    both = ExceptionGroup("tasks", [caught(open_a, "one"), caught(open_b, "one")])
+    assert error_ref(both) not in {error_ref(caught(open_a, "one")), error_ref(caught(open_b, "one"))}

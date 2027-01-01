@@ -5,16 +5,17 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from enclave import audit, health
 from enclave.auth import new_password, sessions, setup, sign_in
 from enclave.auth.passwords import Passwords
 from enclave.config import ServerSettings, load_server_settings
-from enclave.db import database_answers, make_engine
+from enclave.db import database_answers, make_engine, make_sessions
 from enclave.errors import install_error_handlers
 from enclave.logs import configure_logging
+from enclave.loops import in_the_background
 from enclave.middleware import AnswerMiddleware
+from enclave.news import Announcer
 from enclave.server_key import ServerKey
 
 
@@ -26,20 +27,22 @@ def create_app(
     configure_logging(settings)
     engine = make_engine(settings.db_app_url)
     passwords = Passwords()
+    announcer = Announcer(settings.redis_url)
 
     @asynccontextmanager
-    async def close_at_the_end(app: FastAPI) -> AsyncIterator[None]:
-        yield
+    async def while_it_runs(app: FastAPI) -> AsyncIterator[None]:
+        async with in_the_background(announcer.run):
+            yield
         await engine.dispose()
         passwords.close()
 
     # Off: the pages that list every address of the server. They would help an attacker
-    app = FastAPI(title="Enclave", docs_url=None, redoc_url=None, openapi_url=None, lifespan=close_at_the_end)
+    app = FastAPI(title="Enclave", docs_url=None, redoc_url=None, openapi_url=None, lifespan=while_it_runs)
     app.state.settings = settings
     app.state.server_key = ServerKey(settings.server_master_key)
     app.state.passwords = passwords
     app.state.clock = time.time
-    app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    app.state.sessions = make_sessions(engine, announcer.tell)
     app.state.health_checks = [database_answers(engine)] if checks is None else list(checks)
     install_error_handlers(app)
     app.add_middleware(AnswerMiddleware, version=settings.enclave_version)

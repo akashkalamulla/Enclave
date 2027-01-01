@@ -13,6 +13,7 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Index,
+    Select,
     SmallInteger,
     exists,
     func,
@@ -27,11 +28,11 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.sql.dml import Insert
 
 from enclave.alert_tables import Alert, AlertChannel, AlertDelivery, AlertRule, Switch, Tell
 from enclave.chain import Entry, Link, next_entry
 from enclave.db import Base
+from enclave.news import News, keep
 from enclave.owner import Owner
 
 
@@ -163,12 +164,13 @@ async def record_event(
         result=kind.result,
         details=before.details,
     )
-    await session.execute(_add(entry, kind.alert))
+    is_alert = (await session.execute(_add(entry, kind.alert))).scalar_one()
     await session.execute(update(AuditHead).values(seq=entry.seq, hash=entry.hash))
+    keep(session, News(entry.seq, kind, is_alert))
 
 
-def _add(entry: Entry, alert: Switch | Tell) -> Insert:
-    """Add the entry, its alert, and one delivery for each channel that is on.
+def _add(entry: Entry, alert: Switch | Tell) -> Select[bool]:
+    """Add the entry, its alert, and one delivery for each channel that is on. The answer: is it an alert?
 
     One command, and for every kind the same words: only the values are different. So the time it takes
     tells nobody that the tripwire has just fired.
@@ -191,7 +193,8 @@ def _add(entry: Entry, alert: Switch | Tell) -> Insert:
         .join(AlertChannel, true())
         .where(AlertChannel.enabled)
     )
-    return insert(AlertDelivery).from_select(["audit_seq", "channel_id"], ways)
+    sent = insert(AlertDelivery).from_select(["audit_seq", "channel_id"], ways).cte("sent")
+    return select(exists(select(told.c.audit_seq))).add_cte(sent)
 
 
 def _refuse_private(name: str, value: object) -> None:

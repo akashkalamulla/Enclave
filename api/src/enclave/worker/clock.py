@@ -2,7 +2,6 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import NamedTuple
@@ -12,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from enclave.errors import log_bug
 from enclave.jobs import JobName, TimedJob, lock_job, note_failure, note_success
+from enclave.loops import comes
 from enclave.waits import is_ahead, wait_after
 from enclave.worker.plans import Plan, is_due
 
@@ -107,7 +107,7 @@ class Clock:
                 over.set()
 
     async def _say_so(self, name: JobName, run: _Run, over: asyncio.Event) -> None:
-        while not await _comes(over, SAY_SO_SECONDS):
+        while not await comes(over, SAY_SO_SECONDS):
             try:
                 async with self._sessions.begin() as session:
                     await session.execute(
@@ -145,14 +145,6 @@ def _may_start(plan: Plan, job: TimedJob | None, now: datetime) -> bool:
     taken = job.running_until and is_ahead(job.running_until, TAKEN_FOR, now)
     must_wait = job.next_try_at and is_ahead(job.next_try_at, WAITS[-1], now)
     return not taken and not must_wait and is_due(plan, job.last_run_at, now)
-
-
-async def _comes(event: asyncio.Event, seconds: float) -> bool:
-    """Wait for it, but not longer. Did it come?"""
-    with suppress(TimeoutError):
-        async with asyncio.timeout(seconds):
-            await event.wait()
-    return event.is_set()
 
 
 async def _outcome(work: TimedWork) -> BaseException | None:
