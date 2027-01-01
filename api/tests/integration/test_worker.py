@@ -56,7 +56,7 @@ async def mail() -> AsyncIterator[FakeMailServer]:
 def settings(phone: object, redis_url: SecretStr, mail: FakeMailServer) -> WorkerSettings:
     """For the worker. The owner has finished the setup."""
     configure_logging(SETTINGS)
-    return worker_settings(mail.port)
+    return worker_settings(f"smtp://127.0.0.1:{mail.port}")
 
 
 @pytest.fixture

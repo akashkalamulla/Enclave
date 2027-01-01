@@ -1,4 +1,4 @@
-"""A worker for tests. It uses only the test database, the Redis for tests and a fake mail server."""
+"""A worker for tests. It uses only the test database and the Redis for tests."""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -16,13 +16,13 @@ from enclave.worker.clock import TimedWork
 from enclave.worker.program import run_worker
 
 
-def worker_settings(mail_port: int) -> WorkerSettings:
+def worker_settings(smtp_url: str) -> WorkerSettings:
     return WorkerSettings(
         enclave_env="prod",
         enclave_version=SETTINGS.enclave_version,
         db_app_url=database.address("db_app_url"),
         redis_url=redis_server.address(),
-        smtp_url=SecretStr(f"smtp://127.0.0.1:{mail_port}"),
+        smtp_url=SecretStr(smtp_url),
         owner_timezone=ZoneInfo("Asia/Colombo"),
     )
 

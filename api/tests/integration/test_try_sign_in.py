@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import Iterator
 
 import database
@@ -11,6 +10,8 @@ from tries.looking import fingerprint_of_enclave
 
 from enclave.auth import sign_in as real_sign_in
 from enclave.db import make_engine
+
+pytestmark = pytest.mark.usefixtures("an_enclave_that_stays")
 
 
 class FakeHands(sign_in.Hands):
@@ -32,18 +33,6 @@ class FakeHands(sign_in.Hands):
     def type_code(self, words: str) -> str:
         assert self.phone
         return self.phone.next_code()
-
-
-@pytest.fixture(autouse=True)
-def only_the_test_database(_migrated: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Here the script gets another database as "enclave": one that stays as it is."""
-
-    async def fingerprint() -> dict[str, str]:
-        return {"owner": "the same"}
-
-    monkeypatch.setattr(looking, "fingerprint_of_enclave", fingerprint)
-    yield
-    asyncio.run(database.rebuild())
 
 
 def use(hands: sign_in.Hands, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:

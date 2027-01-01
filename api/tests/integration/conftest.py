@@ -15,6 +15,7 @@ from pydantic import SecretStr
 from redis.asyncio import Redis
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from tries import looking
 
 from enclave.auth.passwords import Passwords
 from enclave.auth.recovery import new_set
@@ -153,6 +154,18 @@ def calculations(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     count("hash")
     count("verify")
     return done
+
+
+@pytest.fixture
+def an_enclave_that_stays(_migrated: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """For a script of the owner. As "enclave" it gets another database: one that stays as it is."""
+
+    async def fingerprint() -> dict[str, str]:
+        return {"owner": "the same"}
+
+    monkeypatch.setattr(looking, "fingerprint_of_enclave", fingerprint)
+    yield
+    asyncio.run(database.rebuild())
 
 
 @pytest.fixture

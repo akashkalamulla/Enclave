@@ -37,9 +37,9 @@ Only this PC can reach these addresses.
 | `docker compose up --build` | Starts everything. `--build` also takes in changed packages |
 | `docker compose up -d --wait` | The same in the background. It ends when all parts are healthy |
 | `docker compose ps` | Shows what runs |
-| `docker compose logs -f api` | Shows what a part says, here the server |
+| `docker compose logs -f api` | Shows what a part says, here the server. `worker` is the part that sends the emails |
 | `docker compose exec postgres psql -U enclave` | Opens the database |
-| `docker compose exec api python tests/try_it.py 4` | Tries feature 4, and says every step in plain words. Without a number it shows what there is |
+| `docker compose exec api python tests/try_it.py 5` | Tries feature 5, and says every step in plain words. Without a number it shows what there is |
 | `docker compose down` | Stops everything. The data stays |
 | `docker compose down -v` | Stops everything and deletes the **test data** of the building copy, nothing else |
 

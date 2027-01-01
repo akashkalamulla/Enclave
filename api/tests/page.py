@@ -21,8 +21,11 @@ class Page:
 
     async def hears(self) -> dict[str, Any]:
         """The next message."""
-        async with asyncio.timeout(SOON):
-            message: dict[str, Any] = json.loads(await self._line.recv())
+        try:
+            async with asyncio.timeout(SOON):
+                message: dict[str, Any] = json.loads(await self._line.recv())
+        except TimeoutError:
+            raise TimeoutError(f"The page has heard nothing for {SOON} seconds") from None
         return message
 
     async def hears_until_the_end(self) -> tuple[list[dict[str, Any]], tuple[int, str]]:

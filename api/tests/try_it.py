@@ -1,6 +1,6 @@
 """The owner tries a feature without a page (D31). Each step says in plain words what it does and what it saw.
 
-docker compose exec api python tests/try_it.py 4
+docker compose exec api python tests/try_it.py 5
 
 It works as often as you like. What it writes goes only into the test database.
 """
@@ -19,7 +19,7 @@ import database
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import func, insert, select, text
-from tries import audit, sign_in
+from tries import alerts, audit, sign_in
 from tries.looking import NOT_ALLOWED, address_of_enclave, connected, owners_in_enclave, try_and_undo
 from tries.report import Report, Step, run_all
 
@@ -126,6 +126,7 @@ FEATURES: dict[str, tuple[str, Callable[[], list[Step]]]] = {
     "2": ("Database", steps_of_the_database),
     "3": ("Password and code", sign_in.steps),
     "4": ("Audit log", audit.steps),
+    "5": ("Worker and alerts", alerts.steps),
 }
 
 

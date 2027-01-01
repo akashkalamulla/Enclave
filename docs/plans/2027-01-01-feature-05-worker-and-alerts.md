@@ -393,8 +393,8 @@ Added by the owner on 2027-01-01, after task 5. Before, the setup took addresses
 
 **Files:** `api/tests/tries/alerts.py` (new), `tries/server.py`, `try_it.py`, `README.md`, `api/tests/integration/test_try_alerts.py` (new)
 
-- [ ] **Step 1: Tests first.** Exit 0 twice in a row, "WRONG" nowhere, under 60 seconds. With a worker that sends nothing: the script says WRONG. It reads only its own emails (each run has its own address) and deletes none. `enclave` and number 0 in Redis are the same as before.
-- [ ] **Step 2:** Write the eight steps of section 10, see them pass, run it in a real Windows PowerShell, look at the emails in the browser, commit.
+- [x] **Step 1: Tests first.** Exit 0 twice in a row, "WRONG" nowhere, under 60 seconds. With a worker that sends nothing: the script says WRONG. It reads only its own emails (each run has its own address) and deletes none. `enclave` and number 0 in Redis are the same as before.
+- [x] **Step 2:** Write the eight steps of section 10, see them pass, run it in a real Windows PowerShell, look at the emails in the browser, commit.
 
 ### Task 11: Review, checks, note
 
