@@ -126,7 +126,8 @@ Enclave is **single-owner by design**. There are no teams, roles or multi-user s
 ### Alerts and audit
 
 - **Channels:** email, phone push (installed web app), Telegram bot and webhooks (Discord, Slack). Each channel has a "Send test alert" button.
-- **Alert rules:**
+- **Always on:** the leaked-password tripwire, a used recovery code, a new owner password, a new authenticator, and a background job that failed twice (D38).
+- **Alert rules, each with a switch:**
   - Any sign-in, even the owner's
   - A failed sign-in or a lockout
   - A new device, country or network (high priority)

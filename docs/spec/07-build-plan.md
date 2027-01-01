@@ -67,7 +67,7 @@ The order follows dependencies: storage needs sign-in and keys first, and sharin
 
 ### Feature 5 · Worker and email alerts
 
-- **Backend:** `worker` container (Taskiq + Redis); `deliver_alert` with email via `aiosmtplib` → Mailpit; `alert_channel`, `alert_rule`, `alert_delivery`; WebSocket `/api/v1/ws` with Redis pub/sub.
+- **Backend:** `worker` container (Taskiq + Redis, which gets a password) with a clock for timed jobs; `deliver_alerts` with email via `aiosmtplib` → Mailpit; `alert`, `alert_channel`, `alert_rule`, `alert_delivery`, `timed_job`; `GET /alerts/unseen|channels|rules`, `PUT /alerts/seen`, `POST /alerts/test`; WebSocket `/api/v1/ws` with Redis pub/sub (D38).
 - **Frontend:** `live/` WebSocket client; toasts; the alerts bell; alert settings section (email channel, rules, Send test alert).
 - **Logic to learn:** job queues and retries; why slow work leaves the request.
 - **Done when:** a failed sign-in puts an alert email in Mailpit and a live toast in the browser.
@@ -81,7 +81,7 @@ The order follows dependencies: storage needs sign-in and keys first, and sharin
 
 ### Feature 7 · Passkeys and step-up
 
-- **Backend:** `webauthn_credential`; `POST /auth/passkey/options|verify`; `POST /security/passkeys` (add, remove); `POST /auth/step-up`; `require_step_up` dependency on risky routes; what had to wait for step-up: a new or removed authenticator, `POST /security/backup-codes`, and a normal change of the password (D36); "Passkey or security key required" and "Always ask for a code" settings.
+- **Backend:** `webauthn_credential`; `POST /auth/passkey/options|verify`; `POST /security/passkeys` (add, remove); `POST /auth/step-up`; `require_step_up` dependency on risky routes; what had to wait for step-up: a new or removed authenticator, `POST /security/backup-codes`, and a normal change of the password (D36); `PUT /alerts/rules` and `PUT /alerts/channels` (D38); "Passkey or security key required" and "Always ask for a code" settings.
 - **Frontend:** passkey sign-in (with autofill), add/remove passkey in Security, the step-up dialog plus an automatic retry wrapper for `403 step_up_required`.
 - **Logic to learn:** the WebAuthn challenge and response; why a passkey is bound to the site and can't be phished.
 - **Done when:** you sign in with a passkey, and changing a security setting asks for a fresh tap.

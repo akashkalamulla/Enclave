@@ -113,6 +113,7 @@ Used on every page of the unlocked vault.
 
 - Search field "Search your vault. It runs on this device, never on the server." with a `Ctrl K` hint. In a folder it says "Search in Important video. It runs on this device." Files also has a **Filters** button. Both open `Search`.
 - Icon buttons: alerts bell (`Alerts, 2 unread`) and account menu. There is no theme button (Q9).
+- **The bell and "Activity & alerts" in the side menu show the same number** (D38): the alerts that the owner has not seen. It is 0 again when `Activity` is opened, on all devices. The pictures show two different samples.
 - Breadcrumb line under it (e.g. "Vault › All files", "Protection › Main pool").
 
 **Phone layout:** the side menu becomes a bottom tab bar (Vault, Recent, Shared, Activity, More).
@@ -579,6 +580,7 @@ A public page with no owner details. The key is read from `#key` in the browser.
 - **Login alerts**, "Sent within seconds. High-priority alerts bypass Do Not Disturb." (**Send test alert**):
   - Channels: Email **On** · Phone push **On** · Telegram bot **Connect** · Webhook **Set up**.
   - "Alert me when": Anyone signs in, even you ✓ · A sign-in fails or an IP gets locked out ✓ · New device, country or network (high priority) ✓ · A share link is opened ✓ · An API key is used from a new IP ✓ · Recovery kit downloaded or vault key changed ✓ · **A storage account stops answering** ✓ ("Also reminds you every 2 months to sign in to MEGA") · Daily security digest at 08:00 ✗.
+  - Always on, so they have no switch here (D38): the tripwire, a used recovery code, a new owner password, a new authenticator, a background job that failed twice.
 - **Encryption keys:** vault key fingerprint · key derivation · recovery kit state. Buttons **Verify recovery kit**, **Download again**, **Rotate vault key**, **Change passphrase**. "Rotating re-wraps each file's key with the new vault key. Nothing needs uploading again."
 - **Strict login rules**, "Changing any rule needs your passkey.":
   - Passkey or security key required ✓
@@ -657,13 +659,14 @@ Each one asks for the passkey before it saves.
 - **Chain card**, "Tamper-evident log · chain verified": "Every entry stores the hash of the one before it, so a deleted or edited entry breaks the chain." Button **Verify again**.
 - **Blocked sign-in attempts:** a bar chart of the last 7 days, with **Table** to see the numbers.
 - **Top blocked sources** with their state (Banned, Locked 24 h). **Manage ban list**.
-- **Alert delivery (last 24 h):** each channel, "8 sent · all delivered · median 3 s", and the latest alert. **Alert settings**.
+- **Alert delivery (last 24 h):** each channel, "8 sent · all delivered · median 3 s", and the latest alert. **Alert settings**. An email that collects ten wrong sign-ins counts as one.
 - **Audit log:** tabs All · Sign-ins · Blocked · Sharing · Files · Keys & settings. Range Today / **Last 7 days** / Last 30 days. Columns: Time · Event (title + detail) · Device & location · Result (OK, Allowed, Approved, Blocked, Failed, plus "Alerted") · Entry hash (`a91f…0c2e`). **Show older entries**.
 - **The page makes the names and the groups** (D37). The log has one entry for each event, and for a file only its id. The page finds the name in the opened vault, and puts five equal entries together as "Wrong password ×5". "Blocked" shows every entry with this result.
+- **"Alerted"** means that the alert for this entry was delivered (D38). While it waits, the page says nothing.
 - Blocked requests have one entry for each address in a period of time, not one for each request. The bar chart and "5 tries" count `login_attempt`.
 - Storage events are listed under "Keys & settings" **(proposed)**: label changed, account not answering, repair started and finished, account removed. One entry for each change, not one for each file.
 
-**API:** `GET /audit`, `POST /audit/verify`, `GET /audit/export`, `GET /activity/summary`, `GET /alerts/delivery`, `GET|POST /security/bans`.
+**API:** `GET /audit`, `POST /audit/verify`, `GET /audit/export`, `GET /activity/summary`, `GET /alerts/unseen`, `PUT /alerts/seen`, `GET /alerts/delivery`, `GET|POST /security/bans`.
 
 ---
 

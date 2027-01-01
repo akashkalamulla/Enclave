@@ -115,7 +115,7 @@ interface CryptoWorker {
 
 **Search "runs on this device".** After unlock, `GET /folders/tree` and paged file lists are decrypted in the worker into an **in-memory index** (names, folder paths, types). Ctrl K searches it. The index is dropped on lock **(proposed)**.
 
-**Live events.** One WebSocket (`/api/v1/ws`) after sign-in. It reconnects with back-off and refetches what's on screen after a reconnect.
+**Live events.** One WebSocket (`/api/v1/ws`) after sign-in. It reconnects with back-off and refetches what's on screen after a reconnect. **What the page loads by itself is no click:** it sends the header `X-No-Click: 1` with every request that nobody clicked for, like a refetch after a live event. Otherwise a session would never end while somebody tries passwords (D38). The line only sends: a page that writes into it is cut off.
 
 | Event | App reaction |
 | --- | --- |
@@ -123,10 +123,10 @@ interface CryptoWorker {
 | `upload.progress`, `segment.stored` | Update the transfers panel |
 | `move.progress` | Update the "Moving files" banner and the repair window |
 | `account.changed` | Refetch the accounts; update the Main pool page and the meter in the side menu |
-| `alert.new` | Toast; refetch Activity; bump the bell badge |
+| `alert.new` | Toast; refetch Activity and the number at the bell and in the side menu |
 | `files.changed` | Refetch that folder |
 | `vault.lock_everywhere` | Lock immediately |
-| `session.revoked` | Sign out |
+| `session.revoked` | Sign out. Then the server closes the line, with the number 4401 |
 
 **Errors handled the same way everywhere:**
 

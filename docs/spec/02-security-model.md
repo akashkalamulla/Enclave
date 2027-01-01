@@ -232,9 +232,10 @@ Adding a file with a choice, asking "where would this go?", and pausing or resum
 
 ## 9. Alerts
 
-- **Events → audit log → alert dispatcher.** The audit row is written in the same DB transaction as the action. An alert can never fire for something that didn't happen, and nothing happens without a log entry.
-- **Channels:** email (SMTP), Web Push to the installed app, a Telegram bot and webhooks (Discord, Slack). Each is verified with a test message before use.
-- **Rules (each toggleable):**
+- **Event → entry and alert → worker.** The entry in the log and its alert are saved in the same DB transaction as the action. So an alert can never fire for something that didn't happen, nothing happens without a log entry, and no alert gets lost when Redis, the worker or the mail server is off (D38).
+- **Channels:** email (SMTP), Web Push to the installed app, a Telegram bot and webhooks (Discord, Slack). Each is verified with a test message before use. For email this is the first message, right after the setup. Before the setup is finished, nothing is sent.
+- **Always on, without a switch:** the tripwire, a used recovery code, a new owner password, a new authenticator, a job that failed twice in a row, and the test alert. Signing out sends nothing.
+- **Rules, each with a switch** (all on at the start, only the daily digest is off):
   - Any sign-in
   - A failure or lockout
   - A new device, country or network (high priority)
@@ -243,7 +244,10 @@ Adding a file with a choice, asking "where would this go?", and pausing or resum
   - The recovery kit downloaded or the vault key changed
   - A storage account stops answering (high priority), with a reminder every day until it is solved
   - An optional daily digest at 08:00
-- **Priority.** New-device, tripwire and "account not answering" alerts are high priority and retried with back-off until delivered. Delivery status is stored, which drives the "Alert delivery" card.
+- **Wrong sign-ins are collected.** The first one sends an email at once, then there is at most one email every 15 minutes, with the number of tries. Tries where the password was right count apart from those where it was wrong, each with its own 15 minutes. So the first try with the right password never waits. An email that is on its way counts too. The tripwire never waits.
+- **What an email says:** what happened, when (in the owner's time zone), and what to do if it was not the owner. The advice fits the moment when the email is sent: after the tripwire, or after a new password, it is a different one. It says when the password was right. It never holds a password, a code, an email address, a file name or **a link**: so an email with a link is a fake.
+- **Delivery.** Every alert is tried again, with longer and longer waits, until it is delivered. At worst it comes twice. Delivery status is stored, which drives the "Alert delivery" card.
+- **High priority** (new device, tripwire, account not answering) means: on the phone, the alert also comes through "Do Not Disturb" (feature 8).
 - **Push payloads carry no file names:** only an event type and an id. The app fetches details after opening.
 
 ## 10. Tamper-evident audit log

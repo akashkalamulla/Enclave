@@ -54,13 +54,14 @@ erDiagram
   UPLOAD_SESSION ||--o| FILE : creates
   MOVE_JOB ||--o{ MOVE_TASK : "one for each file"
   FILE ||--o{ MOVE_TASK : "moved by"
+  AUDIT_EVENT ||--o| ALERT : "may have one"
+  ALERT ||--o{ ALERT_DELIVERY : "goes out as"
   ALERT_CHANNEL ||--o{ ALERT_DELIVERY : sends
-  AUDIT_EVENT ||--o{ ALERT_DELIVERY : triggers
 ```
 
 | Table | Key columns | Protection |
 | --- | --- | --- |
-| `owner` (exactly one row) | `email`, `password_hash`, `setup_finished_at` (null = the setup may start again), `totp_secret_enc`, `totp_last_step` (the newest 30 seconds from which a code was used), `wrong_codes` (in a row, with the right password), `always_ask_code`, `vault_key_wrapped_by_kek`, `vault_key_wrapped_by_recovery`, `argon2_salt`, `argon2_params` (jsonb), `vault_key_fingerprint`, `recovery_kit_verified_at`, `must_change_password` | Argon2id hash; TOTP secret envelope-encrypted; vault key wrapped in the browser |
+| `owner` (exactly one row) | `email`, `password_hash`, `setup_finished_at` (null = the setup may start again), `totp_secret_enc`, `totp_last_step` (the newest 30 seconds from which a code was used), `wrong_codes` (in a row, with the right password), `always_ask_code`, `vault_key_wrapped_by_kek`, `vault_key_wrapped_by_recovery`, `argon2_salt`, `argon2_params` (jsonb), `vault_key_fingerprint`, `recovery_kit_verified_at`, `must_change_password`, `alerts_seen_up_to` (the number of an entry: every alert up to it was seen) | Argon2id hash; TOTP secret envelope-encrypted; vault key wrapped in the browser |
 | `webauthn_credential` | `credential_id`, `public_key`, `sign_count`, `transports`, `name` ("MacBook Pro (Touch ID)", "YubiKey 5C NFC"), `kind` (passkey or security key), `created_at`, `last_used_at` | Public keys only |
 | `recovery_code` | `code_hash`, `used_at` | Argon2id hash, one salt for the whole set; 10 per set; a new set replaces the old one |
 | `device` | `name` ("Chrome · Windows 11"), `kind` (browser or phone app), `token_hash`, `trusted_until`, `is_approver`, `push_subscription` (jsonb), `last_ip`, `last_country`, `last_seen_at` | Token stored as a hash |
@@ -83,9 +84,11 @@ erDiagram
 | `share_access` | `share_id`, `kind` (open, password ok, wrong password, download, view, blocked), `ip`, `country`, `city`, `user_agent`, `created_at` | Feeds the access log and alerts |
 | `share_defaults` (one row) **(proposed)** | `strict` (password + end date required), `default_expiry`, `default_max_downloads`, `alert_on_open`, `lock_after_wrong` (5), `require_email` | Plain settings |
 | `api_key` | `name`, `key_hash`, `scopes` (e.g. upload only), `folder_id`, `ip_allowlist` (cidr[]), `expires_at`, `last_used_at`, `last_used_ip` | Shown once, stored as a hash |
-| `alert_channel` | `kind` (email, push, telegram, webhook), `target_enc`, `verified_at`, `enabled` | Secrets envelope-encrypted |
-| `alert_rule` | `event_kind`, `enabled`, `priority` | Plain |
-| `alert_delivery` **(proposed)** | `audit_seq`, `channel_id`, `state`, `attempts`, `delivered_at`, `latency_ms` | Drives the "Alert delivery" card |
+| `alert` | `audit_seq` | One row for each entry that must be told (D38). Only the number, without a key to `audit_event`. Stays forever, because the log shows "Alerted" |
+| `alert_channel` | `kind` (email, push, telegram, webhook; each only once), `enabled`, `verified_at`. Later `target_enc` (feature 17) | The address for email is the one in `owner`. Secrets of the other channels envelope-encrypted |
+| `alert_rule` | `name` of the switch, `enabled` | Plain. Which kind of event belongs to which switch, and what has none, stands in `events.py` |
+| `alert_delivery` | `audit_seq`, `channel_id`, `attempts`, `next_try_at`, `delivered_at` (null = it waits), `sent_as` (the first number in the same email), `latency_ms` | One row for each alert and channel. Drives the "Alert delivery" card |
+| `timed_job` | `name`, `last_run_at`, `running_until`, `run` (counts up), `failures` (in a row), `next_try_at` | One row for each timed job. Decides who may start it |
 | `audit_event` | `seq` (1, 2, 3, without a gap; no bigserial), `format` (how the hash was calculated), `at`, `kind`, `actor` (owner, api key, share recipient, system, or `unknown`: somebody who is not signed in), `device`, `ip`, `country`, `result` (ok, allowed, approved, blocked, failed), `details` (jsonb, no names or secrets), `prev_hash`, `hash` | INSERT-only role + trigger; hash chain; stays forever |
 | `audit_head` (exactly one row) | `seq`, `hash` of the newest entry | The check notices missing entries at the end. The row lock on it gives each entry its number |
 | `audit_signature` **(proposed)** | `seq_upto`, `hash`, `signature` (Ed25519), `signed_at`, `emailed_at` | Weekly signed head hash |
@@ -101,7 +104,8 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 
 - **step-up** = a passkey assertion within the last 5 minutes.
 - **folder-passkey** = an extra passkey check for folders with "Passkey to open".
-- One WebSocket, `/api/v1/ws`, pushes live events.
+- One WebSocket, `/api/v1/ws`, pushes live events. It only sends, it needs a full session, and it takes only the exact `PUBLIC_ORIGIN`.
+- A request with the header `X-No-Click: 1` is no click: it does not make the session longer. The page sends it with everything that it loads by itself (D38).
 
 ### 3.1 First run and sign-in
 
@@ -221,12 +225,13 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 | `POST /security/backup-codes` | step-up | Regenerate the 10 recovery codes (old set cancelled) |
 | `PUT /security/password` | step-up; after the tripwire the session that must choose a new one (D36) | Change the owner password. The new one must be different |
 | `GET /security/bans`, `POST /security/bans`, `DELETE /security/bans/{id}` **(proposed)** | session / step-up | Ban list ("Ban IP", "Block IP permanently", "Manage ban list") |
-| `GET /alerts/channels`, `PUT /alerts/channels` | session / step-up | Email, push, Telegram, webhook |
-| `POST /alerts/test` | session | "Send test alert" |
-| `GET /alerts/rules`, `PUT /alerts/rules` **(proposed)** | session / step-up | The "Alert me when" toggles |
-| `GET /alerts/delivery` **(proposed)** | session | Delivery stats (last 24 h) |
+| `GET /alerts/unseen`, `PUT /alerts/seen` | session | How many alerts the owner has not seen: for the bell and the side menu. And "seen up to this number", which never goes back |
+| `GET /alerts/channels`, `PUT /alerts/channels` | session / step-up | Email, push, Telegram, webhook. `PUT` from feature 7 on. A change sends an alert itself, the way it was set before |
+| `POST /alerts/test` | session | "Send test alert". Leaves an entry and goes the same way as a real one. One a minute and 10 in 24 hours, otherwise `429 too_many_tests` |
+| `GET /alerts/rules`, `PUT /alerts/rules` | session / step-up | The "Alert me when" switches. `PUT` from feature 7 on, with the same rule |
+| `GET /alerts/delivery` **(proposed)** | session | Delivery stats (last 24 h), feature 17 |
 | `GET /activity/summary` **(proposed)** | session | Blocked attempts per day (7 days), top blocked sources |
-| `GET /audit` | session | The newest first, in pages by number (`before`, `limit`). Filter by `group` (sign-ins, blocked, keys and settings; features 12 and 16 add files and sharing) and `since`. Feature 6 adds the text (IP, device, file id) |
+| `GET /audit` | session | The newest first, in pages by number (`before`, `limit`). Filter by `group` (sign-ins, blocked, keys and settings; features 12 and 16 add files and sharing) and `since`. Each entry says if its alert waits, was sent, or if it has none. Feature 6 adds the text (IP, device, file id) |
 | `POST /audit/verify` | session | Walk the chain in parts; report the first break |
 | `GET /audit/export` | step-up | Signed log export |
 | `GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/{id}` **(proposed)** | session / step-up | Scoped API keys (shown once) |
@@ -357,14 +362,20 @@ The full rules, with every special case and the reasons, are in `docs/2026-12-28
 | `refresh_blocklists` | Daily | Update the GeoLite2 database and the Tor exit list |
 | `sign_audit` | Weekly | Sign the newest audit hash (Ed25519) and email it |
 | `clean_uploads` | Hourly | Remove unfinished uploads older than 24 hours and their spool files |
-| `deliver_alert` | On each alert-worthy audit event | Send to each enabled channel; retry high priority with back-off; record delivery |
+| `deliver_alerts` | When an alert was saved (Redis says "look now"), and every 5 seconds | Send everything that waits and is due. Wrong sign-ins are collected. Try again after 1, 2, 5, 10, then every 15 minutes; record delivery (D38) |
+| `look_for_left_jobs` | Every minute | Put an empty job into the queue. Only then the broker looks for jobs that a killed worker left behind |
 | `daily_digest` **(proposed)** | 08:00 owner time, if enabled | Summary email |
 
 At most 2 storage jobs run at once. Uploads come first, then repairs, then other moves.
 
+**Timed jobs** (D38). The worker has a clock, and the table `timed_job` remembers each last run. So a job that was missed runs once when the PC is back. The database decides who starts a job. While it works, its row says "running until", and this time moves on. When the worker is killed, that time ends and the job starts again. Each job has a longest time. A job that failed is tried again after 5, 15, then every 60 minutes, and the second failure in a row makes one alert.
+
+**Jobs in the queue** come with `RedisStreamBroker`, without a result store (it would read pickle). A job that takes longer than 2 minutes could start a second time. So long work first asks the database who may do it, like a timed job.
+
 ## 7. Alerts and audit implementation
 
-- One function, `record_event(kind, …)`, writes the `audit_event` row in the **same transaction** as the action, computing `hash = SHA-256(prev_hash || canonical_json(event))` under a row lock on the chain head (`audit_head`). It is always the last step of a request: first `owner`, then `session`, then the log. So nobody waits for each other for ever, and the log is locked only for a moment. After commit, it enqueues `deliver_alert` if a rule matches.
+- One function, `record_event(kind, …)`, writes the `audit_event` row in the **same transaction** as the action, computing `hash = SHA-256(prev_hash || canonical_json(event))` under a row lock on the chain head (`audit_head`). It is always the last step of a request: first `owner`, then `session`, then the log. So nobody waits for each other for ever, and the log is locked only for a moment.
+- **The alert is saved in the same SQL command as its entry** (D38), if its kind is always told or its switch is on, and only after the setup. So it can't get lost, and a refused sign-in takes as long as the one that fires the tripwire. After the commit, the server tells Redis "look now" and the open pages "there is something new". No request waits for that, and nothing is lost when it fails.
 - One request writes one entry. The third wrong code in a row is one entry `tripwire_fired`, not two. So it takes the same commands and the same time as every other "no".
 - The DB role `enclave_app` has `INSERT` and `SELECT` on `audit_event`, but no `UPDATE`/`DELETE`. A `BEFORE UPDATE OR DELETE OR TRUNCATE` trigger raises as a second guard. Migrations run as `enclave_migrate`.
 - `POST /audit/verify` recomputes the chain and returns `{ok, checked, first_break_seq?}`.
@@ -376,18 +387,18 @@ Settings come from `pydantic-settings`. Secrets are read from **files** mounted 
 
 | Setting | Source | Notes |
 | --- | --- | --- |
-| `PUBLIC_ORIGIN` | env | e.g. `https://drive.yourdomain.com` |
+| `PUBLIC_ORIGIN` | env | e.g. `https://drive.yourdomain.com`. The live line takes only exactly this one, with the port. In dev it is made from the ports in `.env` |
 | `WEBAUTHN_RP_ID` | env | e.g. `drive.yourdomain.com` (`localhost` in dev) |
 | `db_app_url` | secret file | asyncpg URL for `enclave_app` |
 | `db_migrate_url` | secret file | For `enclave_migrate` |
-| `redis_url` | secret file | |
+| `redis_url` | secret file | With a password. For `api`, `worker` and `redis` |
 | `server_master_key` | secret file | 32 random bytes; wraps per-credential data keys |
 | `audit_signing_key` | secret file | Ed25519 private key |
 | `vapid_private_key`, `VAPID_PUBLIC_KEY` | secret file / env | Web Push |
-| `smtp_url` | secret file | Mailpit in dev |
+| `smtp_url` | secret file | Only for `worker`. Mailpit in dev |
 | `maxmind_license_key` | secret file | GeoLite2 downloads |
 | `SPOOL_DIR`, `SPOOL_MAX_BYTES` | env | Capped upload spool (5 GB) |
-| `OWNER_TIMEZONE` | env | `Asia/Colombo` (job schedules, digest time) |
+| `OWNER_TIMEZONE` | env | `Asia/Colombo` (the times in emails, job schedules, digest time) |
 
 The Google OAuth client ID and secret are entered in the UI (AddAccount, step A) and stored envelope-encrypted in the DB.
 
@@ -405,11 +416,15 @@ api/
 │   ├── db.py             # async engine, session dependency
 │   ├── deps.py           # current_session, require_step_up, rate_limit, gate_checks
 │   ├── chain.py          # what an entry of the log is, its hash, and the walk through the chain (no database)
-│   ├── events.py         # record_event (audit + alert enqueue)
+│   ├── events.py         # every kind of event, and record_event (the entry and its alert, in one command)
+│   ├── alert_tables.py   # the tables of the alerts. Not in alerts/, because events.py writes them
+│   ├── jobs.py           # which jobs exist, when each ran, and how often it failed in a row
+│   ├── waits.py          # how long something waits before its next try, also when the clock was wrong
+│   ├── news.py           # after the saving: tell the worker and the open pages
 │   ├── auth/             # passkeys, password + TOTP, recovery codes, device approval, lockouts
 │   ├── risk/             # GeoIP, Tor list, country and new-device checks
 │   ├── audit.py          # read the log and check it; signed export (feature 17)
-│   ├── alerts/           # email, Web Push, Telegram, webhook senders; rules
+│   ├── alerts/           # letters.py (the texts), mail.py, sending.py (what is due), routes; later Web Push, Telegram, webhook
 │   ├── vault/            # wrapped vault key, recovery
 │   ├── files/            # folders, uploads, manifests, segment streaming
 │   ├── accounts/         # Google and MEGA account management
@@ -417,8 +432,8 @@ api/
 │   ├── bin/              # recycle bin, mass-delete guard
 │   ├── shares/           # links, recipient routes, access log
 │   ├── recent/           # encrypted history
-│   ├── ws.py             # live events over WebSocket (Redis pub/sub fan-out)
-│   └── worker/           # broker.py (Taskiq + Redis), jobs.py
+│   ├── live.py           # live events over WebSocket (Redis pub/sub fan-out)
+│   └── worker/           # __main__.py (its start), broker.py (Taskiq + Redis), clock.py and plans.py (the timed jobs)
 ├── openapi.json          # the list of all routes; a test fails when it is old (D31)
 └── tests/
     ├── try_it.py         # the owner tries a feature without a page (D31)
