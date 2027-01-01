@@ -203,8 +203,8 @@ Format 1: `0x01`, nonce (12), the locked data key (48), nonce (12), the locked s
 
 **Produces:** `Owner` with its new columns, `OwnerSession`, `RecoveryCode`, `LoginAttempt`
 
-- [ ] **Step 1: Tests first.** The list `SERVER_MAY` also knows rights on single columns. The server can't move the end of a session, can't delete an attempt and can't read one. A recovery code that is not hashed is refused. Two sessions with the same fingerprint are refused. `wrong_codes` never gets below 0. Up, down and up again, also with an owner in the table.
-- [ ] **Step 2:** Write the migration, see them pass, commit.
+- [x] **Step 1: Tests first.** The list `SERVER_MAY` also knows rights on single columns. The server can't move the end of a session, can't delete an attempt and can't read one. A recovery code that is not hashed is refused. Two sessions with the same fingerprint are refused. `wrong_codes` never gets below 0. Up, down and up again, also with an owner in the table.
+- [x] **Step 2:** Write the migration, see them pass, commit.
 
 ### Task 6: The session, and the first setup
 

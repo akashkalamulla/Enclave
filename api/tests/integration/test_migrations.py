@@ -1,7 +1,10 @@
+from collections.abc import Callable
+
 import database
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
+from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
@@ -11,9 +14,13 @@ from enclave import db
 
 # What the server may do with the rows of each table. Every table is here, also one without any right.
 # A new table makes this test fail until somebody has decided about it.
+# "UPDATE used_at" means: only this column may change.
 SERVER_MAY = {
     "alembic_version": set[str](),
     "owner": {"SELECT", "INSERT", "UPDATE"},
+    "session": {"SELECT", "INSERT", "UPDATE last_active_at", "UPDATE revoked_at"},
+    "recovery_code": {"SELECT", "INSERT", "UPDATE used_at"},
+    "login_attempt": {"INSERT"},
 }
 
 
@@ -27,6 +34,17 @@ async def test_the_server_may_do_only_what_is_on_the_list(migrator: AsyncEngine)
                 LEFT JOIN information_schema.role_table_grants
                   ON table_schema = schemaname AND table_name = tablename AND grantee = 'enclave_app'
                 WHERE schemaname = 'public'
+                UNION
+                -- This view repeats a right on the whole table for each column. Only the others are wanted
+                SELECT table_name, privilege_type || ' ' || column_name
+                FROM information_schema.column_privileges AS on_column
+                WHERE table_schema = 'public' AND grantee = 'enclave_app' AND NOT EXISTS (
+                  SELECT FROM information_schema.role_table_grants AS on_table
+                  WHERE on_table.table_schema = on_column.table_schema
+                    AND on_table.table_name = on_column.table_name
+                    AND on_table.grantee = on_column.grantee
+                    AND on_table.privilege_type = on_column.privilege_type
+                )
                 """
             )
         )
@@ -72,6 +90,26 @@ async def test_every_migration_can_be_undone_and_made_again(migrator: AsyncEngin
     async with migrator.connect() as connection:
         await connection.run_sync(lambda sync: command.upgrade(database.migrations(sync), "head"))
         await connection.execute(text("SELECT id FROM owner"))
+
+
+@pytest.mark.usefixtures("tables")
+async def test_an_owner_survives_the_way_down_and_up_again(migrator: AsyncEngine) -> None:
+    async def go(how: Callable[[Config, str], None], to: str) -> None:
+        async with migrator.connect() as connection:
+            await connection.run_sync(lambda sync: how(database.migrations(sync), to))
+
+    await go(command.downgrade, "0001")
+    async with migrator.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO owner (email, password_hash) VALUES ('anna@example.com', '$argon2id$x')")
+        )
+    await go(command.upgrade, "head")
+    await go(command.downgrade, "0001")
+    await go(command.upgrade, "head")
+    async with migrator.connect() as connection:
+        owner = (await connection.execute(text("SELECT * FROM owner"))).one()
+    assert owner.email == "anna@example.com"
+    assert (owner.wrong_codes, owner.setup_finished_at, owner.totp_secret_enc) == (0, None, None)
 
 
 @pytest.mark.usefixtures("tables")
