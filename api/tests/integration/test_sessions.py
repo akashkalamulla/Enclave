@@ -144,6 +144,7 @@ async def test_the_list_shows_only_open_sessions_and_which_one_is_this(app: Fast
 
 # Who may use which route. A new route makes the test fail until somebody has decided about it.
 EVERYBODY, SETTING_UP, ANY_SESSION, SIGNED_IN = "everybody", "setting up", "any session", "signed in"
+CHOOSING_PASSWORD = "choosing a new password"
 WHO_MAY = {
     "GET /healthz": EVERYBODY,
     "GET /setup": EVERYBODY,
@@ -152,6 +153,7 @@ WHO_MAY = {
     "POST /security/totp/confirm": SETTING_UP,
     "POST /auth/password": EVERYBODY,
     "POST /auth/recovery-code": EVERYBODY,
+    "PUT /security/password": CHOOSING_PASSWORD,
     "GET /sessions": SIGNED_IN,
     "POST /auth/logout": ANY_SESSION,
 }
@@ -165,7 +167,7 @@ STAGES: dict[str, tuple[str, set[str], tuple[int, str]]] = {
     ),
     "after the tripwire": (
         "UPDATE owner SET must_change_password = true",
-        {EVERYBODY, ANY_SESSION},
+        {EVERYBODY, ANY_SESSION, CHOOSING_PASSWORD},
         (403, "new_password_needed"),
     ),
     "ready": ("", {EVERYBODY, ANY_SESSION, SIGNED_IN}, (403, "step_up_needed")),

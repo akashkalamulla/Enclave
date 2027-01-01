@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from enclave import health
-from enclave.auth import sessions, setup, sign_in
+from enclave.auth import new_password, sessions, setup, sign_in
 from enclave.auth.passwords import Passwords
 from enclave.config import Settings, load_settings
 from enclave.db import database_answers, make_engine
@@ -41,6 +41,6 @@ def create_app(settings: Settings | None = None, checks: Sequence[health.Check] 
     app.state.health_checks = [database_answers(engine)] if checks is None else list(checks)
     install_error_handlers(app)
     app.add_middleware(AnswerMiddleware, version=settings.enclave_version)
-    for part in (health, setup, sign_in, sessions):
+    for part in (health, setup, sign_in, new_password, sessions):
         app.include_router(part.router, prefix="/api/v1")
     return app

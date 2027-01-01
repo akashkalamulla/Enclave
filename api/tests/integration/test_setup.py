@@ -1,17 +1,16 @@
 import asyncio
 import json
 import re
-from collections.abc import Awaitable, Callable
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from browser import Browser
+from fakes.passwords import Interrupted
 from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, NO_APP_CODES, PASSWORD, Sql
 from pydantic import SecretStr
 
-from enclave.auth.passwords import Passwords
 from enclave.server_key import ServerKey
 
 pytestmark = pytest.mark.usefixtures("tables")
@@ -157,20 +156,6 @@ async def test_two_starts_at_the_same_moment_make_one_owner_and_one_session(app:
     ((email,),) = await sql("SELECT email FROM owner")
     inside = [(await one.post("/security/totp")).status_code for one in browsers]
     assert inside == ([200, 401] if email == EMAIL else [401, 200])
-
-
-class Interrupted(Passwords):
-    """Something else happens exactly while the first hash is calculated."""
-
-    def __init__(self, meanwhile: Callable[[], Awaitable[object]]) -> None:
-        super().__init__()
-        self._meanwhile: Callable[[], Awaitable[object]] | None = meanwhile
-
-    async def hash(self, text: SecretStr) -> str:
-        if meanwhile := self._meanwhile:
-            self._meanwhile = None
-            await meanwhile()
-        return await super().hash(text)
 
 
 async def test_somebody_starts_again_while_the_first_one_confirms(

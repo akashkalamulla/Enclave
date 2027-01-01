@@ -241,8 +241,8 @@ Format 1: `0x01`, nonce (12), the locked data key (48), nonce (12), the locked s
 
 **Files:** `auth/new_password.py` (new), tests
 
-- [ ] **Step 1: Tests first.** The old password with a right code, or with a recovery code: `next` is `new_password`, and every other route is `403 new_password_needed`. The same password again: refused. A new one: `done`, the count is 0, a new token, all other sessions are out, and the old password is worth nothing. Without the tripwire the route is closed.
-- [ ] **Step 2:** Write the code, see them pass, commit.
+- [x] **Step 1: Tests first.** The old password with a right code, or with a recovery code: `next` is `new_password`, and every other route is `403 new_password_needed`. The same password again: refused. A new one: `done`, the count is 0, a new token, all other sessions are out, and the old password is worth nothing. Without the tripwire the route is closed.
+- [x] **Step 2:** Write the code, see them pass, commit.
 
 ### Task 10: The command to try it
 
