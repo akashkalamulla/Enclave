@@ -174,11 +174,11 @@ def first_broken(entries: Sequence[Entry], before: Link) -> int | None: ...
 
 **Produces:** `Entry` (frozen dataclass with every column of `audit_event`), `Link(seq: int, hash: bytes)`, `START = Link(0, bytes(32))`, `hash_of(entry: Entry) -> bytes | None` (None: this format is not known), `first_broken(entries: Sequence[Entry], before: Link) -> int | None`
 
-- [ ] **Step 1: Tests first, the hash.** The fixed example, whose hash was calculated outside of our code (`sha256sum`). Each column changed once: another hash. Another order of the keys in `details`: the same hash. Zero microseconds. The same moment in another time zone: the same hash. Format 2: `None`.
-- [ ] **Step 2:** Write `Entry`, `Link` and `hash_of`, see them pass.
-- [ ] **Step 3: Tests first, the walk.** An empty part: `None`. Five good ones: `None`. Each row of the table in section 4 that needs no `audit_head`. An entry twice. Two entries in the wrong order. A part that begins at 1001. An unknown format: its number.
-- [ ] **Step 4: Explain** how a hash chain works. **The owner's piece:** leave `TODO(human)` with a hint in `first_broken`, and stop here.
-- [ ] **Step 5:** See them pass, commit.
+- [x] **Step 1: Tests first, the hash.** The fixed example, whose hash was calculated outside of our code (`sha256sum`). Each column changed once: another hash. Another order of the keys in `details`: the same hash. Zero microseconds. The same moment in another time zone: the same hash. Format 2: `None`.
+- [x] **Step 2:** Write `Entry`, `Link` and `hash_of`, see them pass.
+- [x] **Step 3: Tests first, the walk.** An empty part: `None`. Five good ones: `None`. Each row of the table in section 4 that needs no `audit_head`. An entry twice. Two entries in the wrong order. A part that begins at 1001. An unknown format: its number.
+- [x] **Step 4: Explain** how a hash chain works. **The owner's piece:** leave `TODO(human)` with a hint in `first_broken`, and stop here.
+- [x] **Step 5:** See them pass, commit.
 
 ### Task 3: The tables and the guard
 
