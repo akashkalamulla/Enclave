@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.types import Message, Receive, Scope, Send
 
 from enclave import health
-from enclave.errors import Busy, error_place, error_ref
+from enclave.errors import Busy, error_place, error_ref, log_bug
 from enclave.logs import configure_logging
 from enclave.main import create_app
 from enclave.middleware import AnswerMiddleware
@@ -156,6 +156,18 @@ def open_b(text: str) -> None:
 def test_the_same_bug_keeps_its_code() -> None:
     assert error_ref(caught(open_a, "one")) == error_ref(caught(open_a, "two"))
     assert error_ref(caught(open_a, "one")) != error_ref(caught(open_b, "one"))
+
+
+def test_a_bug_without_a_request_has_a_code_in_the_log_too(capsys: pytest.CaptureFixture[str]) -> None:
+    """The worker and the live line have nobody to answer. But the owner finds the code in the log."""
+    configure_logging(SETTINGS)
+    bug = caught(open_a, "holiday.jpg")
+    ref = log_bug("job_broke", bug)
+    assert ref == error_ref(bug)
+    line = log_lines(capsys)["job_broke"]
+    assert (line["ref"], line["kind"], line["level"]) == (ref, "ValueError", "error")
+    assert line["place"] == error_place(bug) and isinstance(line["line"], int)
+    assert "holiday" not in json.dumps(line)
 
 
 def test_an_error_that_was_never_raised_has_a_code_too() -> None:

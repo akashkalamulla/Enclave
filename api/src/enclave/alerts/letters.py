@@ -27,6 +27,13 @@ class Told:
     at: datetime
     details: Any
 
+    def detail(self, name: str) -> object:
+        return self.details.get(name) if isinstance(self.details, dict) else None
+
+    def word(self, name: str) -> str:
+        """This detail as a text. What is missing or broken becomes a text that fits nowhere."""
+        return str(self.detail(name))
+
 
 @dataclass(frozen=True)
 class Moment:
@@ -57,7 +64,7 @@ def collected_as(told: Told) -> Collected | None:
     """With which others this entry may share an email. None: it always has its own."""
     if told.kind != Kind.SIGN_IN_REFUSED:
         return None
-    return Collected.PASSWORD_RIGHT if _word(told, "reason") in _BAD_CODES else Collected.PASSWORD_WRONG
+    return Collected.PASSWORD_RIGHT if told.word("reason") in PASSWORD_WAS_RIGHT else Collected.PASSWORD_WRONG
 
 
 def write_letter(told: Sequence[Told], moment: Moment, zone: ZoneInfo) -> Letter:
@@ -91,6 +98,8 @@ _BAD_PASSWORDS = {
     frozenset({"setup_not_finished"}): "the setup was not finished yet",
 }
 _BAD_CODES = {"wrong_code": "a wrong code", "used_code": "a code from the app that was used before"}
+# For these reasons a try was refused although its password was right
+PASSWORD_WAS_RIGHT = frozenset(_BAD_CODES)
 _BAD_RECOVERY_CODES = {
     "wrong_code": "a wrong recovery code",
     "used_code": "a recovery code that was used before",
@@ -112,7 +121,7 @@ def _words(told: Sequence[Told], moment: Moment) -> _Words:
                 "If that was not you, somebody else has set up this Enclave: switch it off where it runs.",
             )
         case Kind.SIGNED_IN:
-            by_app = _word(newest, "method") == "password_totp"
+            by_app = newest.word("method") == "password_totp"
             how = ", with your password and a code from your app" if by_app else ""
             return _Words(
                 "New sign-in", f"Somebody signed in to your Enclave{how}.", _about_the_password(moment)
@@ -160,7 +169,7 @@ def _words(told: Sequence[Told], moment: Moment) -> _Words:
 
 def _wrong_password(told: Sequence[Told]) -> _Words:
     tries = len(told)
-    wrong = _BAD_PASSWORDS.get(frozenset(_word(one, "reason") for one in told))
+    wrong = _BAD_PASSWORDS.get(frozenset(one.word("reason") for one in told))
     what_happened = "Somebody tried to sign in to your Enclave"
     what_happened += f" {tries} times." if tries > 1 else "."
     if wrong:
@@ -185,12 +194,12 @@ def _right_password(told: Sequence[Told], moment: Moment) -> _Words:
 
 
 def _code_in_words(told: Told) -> str:
-    codes = _BAD_RECOVERY_CODES if _word(told, "method") == "recovery_code" else _BAD_CODES
-    return codes[_word(told, "reason")]
+    codes = _BAD_RECOVERY_CODES if told.word("method") == "recovery_code" else _BAD_CODES
+    return codes[told.word("reason")]
 
 
 def _codes_left(told: Told) -> str:
-    match _detail(told, "codes_left"):
+    match told.detail("codes_left"):
         case 0:
             return " After that, no code was left."
         case 1:
@@ -202,7 +211,7 @@ def _codes_left(told: Told) -> str:
 
 
 def _job_failed(told: Told, moment: Moment) -> _Words:
-    job = _word(told, "job")
+    job = told.word("job")
     name = f": {_JOBS[JobName(job)]}" if job in _JOBS else ""
     if job == JobName.DELIVER_ALERTS:
         what_to_do = "It works again, because this email has arrived. Your log shows which alerts still wait."
@@ -252,12 +261,3 @@ def _message_id(told: Sequence[Told]) -> str:
     """
     microseconds = (told[-1].at - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(microseconds=1)
     return f"<{told[0].seq}-{told[-1].seq}-{microseconds}@enclave.invalid>"
-
-
-def _word(told: Told, name: str) -> str:
-    """This detail as a text. What is missing or broken becomes a text that is in none of the lists above."""
-    return str(_detail(told, name))
-
-
-def _detail(told: Told, name: str) -> object:
-    return told.details.get(name) if isinstance(told.details, dict) else None

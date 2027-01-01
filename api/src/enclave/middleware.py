@@ -8,7 +8,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from enclave import health
-from enclave.errors import ErrorBody, error_answer, error_line, error_place, error_ref
+from enclave.errors import ErrorBody, error_answer, log_bug
 
 _log = structlog.get_logger()
 
@@ -41,15 +41,7 @@ class AnswerMiddleware:
             try:
                 await self._app(scope, receive, send_with_headers)
             except Exception as exc:
-                ref = error_ref(exc)
-                _log.error(
-                    "request_failed",
-                    ref=ref,
-                    kind=type(exc).__name__,
-                    place=error_place(exc),
-                    line=error_line(exc),
-                    exc_info=exc,
-                )
+                ref = log_bug("request_failed", exc)
                 if status is not None:
                     # A part of the answer is already sent, so it is too late for another one
                     raise

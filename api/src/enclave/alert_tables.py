@@ -28,6 +28,10 @@ class Switch(StrEnum):
     SIGN_IN_FAILED = auto()
 
 
+class ChannelKind(StrEnum):
+    EMAIL = auto()
+
+
 class Alert(Base):
     """An entry of the log that the owner must hear about.
 
