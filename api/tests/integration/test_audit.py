@@ -41,7 +41,9 @@ async def log(browser: Browser, migrator: AsyncEngine) -> list[Entry]:
 
 async def _forget(migrator: AsyncEngine) -> None:
     async with migrator.begin() as connection:
-        await connection.exec_driver_sql("DELETE FROM audit_event")
+        # Otherwise the alerts of the old entries belong to the new ones, because they have the same numbers
+        for table in ("alert_delivery", "alert", "audit_event"):
+            await connection.exec_driver_sql(f"DELETE FROM {table}")
         await connection.exec_driver_sql(
             "UPDATE audit_head SET seq = 0, hash = decode(repeat('00', 32), 'hex')"
         )
@@ -180,6 +182,7 @@ async def test_an_entry_has_everything_for_the_page(log: list[Entry], browser: B
         "country": None,
         "details": {"number": 0},
         "hash": log[0].hash.hex(),
+        "alert": None,
     }
 
 

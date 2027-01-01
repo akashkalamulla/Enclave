@@ -5,9 +5,10 @@ from typing import Annotated, Any, Literal, NamedTuple
 
 from fastapi import APIRouter, Query
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from enclave.alert_tables import AlertDelivery
 from enclave.auth.fields import Input
 from enclave.auth.parts import ServerParts
 from enclave.auth.sessions import SignedIn
@@ -22,6 +23,13 @@ PART = 1000
 
 # The rows without the class around them, because an `Entry` needs only the values
 _ENTRIES = select(*AuditEvent.__table__.columns)
+# It stands next to the log and not in it, because an entry never changes
+_ALERT = (
+    select(case((func.count(AlertDelivery.delivered_at) > 0, "sent"), (func.count() > 0, "waiting")))
+    .where(AlertDelivery.audit_seq == AuditEvent.seq)
+    .scalar_subquery()
+    .label("alert")
+)
 
 router = APIRouter()
 
@@ -110,7 +118,9 @@ class Wanted(Input):
 class EntryBody(BaseModel):
     """The words are plain texts here. Somebody who changed the log can write anything into it,
     and with most of it the page still opens. Not with all of it: an impossible time, for example,
-    gives an error 500. See the known limits in docs/features/04-audit-log.md."""
+    gives an error 500. See the known limits in docs/features/04-audit-log.md.
+
+    `alert`: how far the message to the owner about this entry is. Empty: there is none."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -124,6 +134,7 @@ class EntryBody(BaseModel):
     country: str | None
     details: Any
     hash: Annotated[str, BeforeValidator(bytes.hex)]
+    alert: Literal["waiting", "sent"] | None
 
 
 class LogBody(BaseModel):
@@ -137,7 +148,7 @@ class LogBody(BaseModel):
 @router.get("/audit", responses=may_answer(401, 403, 422))
 async def read_log(visitor: SignedIn, session: DbSession, wanted: Annotated[Wanted, Query()]) -> LogBody:
     """The entries of the audit log, the newest first."""
-    entries = _ENTRIES.order_by(AuditEvent.seq.desc()).limit(wanted.limit + 1)
+    entries = _ENTRIES.add_columns(_ALERT).order_by(AuditEvent.seq.desc()).limit(wanted.limit + 1)
     if wanted.before:
         entries = entries.where(AuditEvent.seq < wanted.before)
     if wanted.since:

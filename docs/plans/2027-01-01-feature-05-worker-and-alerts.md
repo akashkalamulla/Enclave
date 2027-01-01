@@ -386,8 +386,8 @@ Added by the owner on 2027-01-01, after task 5. Before, the setup took addresses
 
 **Files:** `api/src/enclave/alerts/routes.py` (new), `audit.py`, `main.py`, `api/openapi.json`, `api/tests/integration/test_alert_routes.py` (new), `test_audit.py`, `test_sessions.py` (`WHO_MAY`)
 
-- [ ] **Step 1: Tests first.** Each row of section 7. `PUT /alerts/seen`: back, past the newest entry, 0, below 0, text. Two test alerts at the same moment: one. The 11th within 24 hours: 429, with the right `Retry-After`, and no entry. `alert` in `GET /audit`: waiting, sent, empty, and for ten collected ones `sent` in all of them.
-- [ ] **Step 2:** Write them, save the list of routes, see them pass, commit.
+- [x] **Step 1: Tests first.** Each row of section 7. `PUT /alerts/seen`: back, past the newest entry, 0, below 0, text. Two test alerts at the same moment: one. The 11th within 24 hours: 429, with the right `Retry-After`, and no entry. `alert` in `GET /audit`: waiting, sent, empty, and for ten collected ones `sent` in all of them.
+- [x] **Step 2:** Write them, save the list of routes, see them pass, commit.
 
 ### Task 10: The owner tries it
 
