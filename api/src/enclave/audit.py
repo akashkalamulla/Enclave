@@ -64,8 +64,10 @@ async def check_log(sessions: async_sessionmaker[AsyncSession]) -> Checked:
             return _broken_at(broken)
         place = part[-1].link
     if place != (newest.seq, newest.hash):
+        # The last entry is good in itself, but it is another one than the newest. No entry has the number 0
         return _broken_at(max(newest.seq, 1))
     if newest.last_entry and newest.last_entry > newest.seq:
+        # There are more entries than there should be: somebody has set the newest number back
         return _broken_at(newest.seq + 1)
     return Checked(newest.seq, None)
 

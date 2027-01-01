@@ -58,7 +58,7 @@ These are not in `spec/11-open-questions.md`.
 - **14, the screens:** the strict page rules (CSP) block the PDF preview through `blob:`. Chrome can't show HEIC photos of an iPhone.
 - **15:** stars are encrypted in `02` but plain in `04`. "Keep history", "Sync now" and the recent list on the page "All files" have no route or column.
 - **16:** only the hash of a share link is stored, so "Copy link" later is impossible. Not defined: how long an unlocked share stays open, and what counts as a download.
-- **17:** the check of the audit log names only the first break. So a broken log stays broken, and a second change later in it is not seen. The signed copy must also hold the newest number.
+- **17:** the check of the audit log names only the first break. So a broken log stays broken, and a second change later in it is not seen. The signed copy must also hold the newest number. And when the check answers with an error and not with a number, that counts as broken too: an impossible time in an entry does that.
 - **17:** the weekly full check downloads the whole pool. That can use up MEGA's download limit (see "Solve first" in feature 17 of `spec/07-build-plan.md`).
 - **18:** the backups leave out `secrets/`. Without `server_master_key` the codes of the authenticator app stop working, and only the recovery codes are left. Old backups keep keys that were deleted on purpose, because no rule says when a backup is deleted. The live Enclave must show open big updates and the end of repairs (D33) in `enclave status` and in its alerts. And GitHub stops weekly jobs in a public repository after 60 days without activity: then the log of D33 stands still, and nobody hears about it. The live phase needs an answer to that.
 
