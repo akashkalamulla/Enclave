@@ -130,7 +130,7 @@ AAD = file_id (16-byte UUID) || chunk_index (uint64 big-endian) || is_last (1 by
 ```mermaid
 flowchart TD
   A[Request to any /auth route] --> G{"Gate checks<br/>IP ban? lockout? country allowed?<br/>Tor/VPN/proxy?"}
-  G -- blocked --> B["403 generic message<br/>+ audit event + alert"]
+  G -- blocked --> B["403 generic message<br/>every try: login_attempt<br/>one audit event + alert<br/>per address and period"]
   G -- ok --> M{Method}
   M -- passkey or security key --> PK["WebAuthn assertion<br/>challenge, signature, UV, sign counter"]
   M -- fallback --> PW["Email, password AND code in one request<br/>(the code of the app, or a recovery code)"]
@@ -151,7 +151,8 @@ flowchart TD
 
 - The IP is not banned and not inside a lockout. Failures are counted in Redis: 5 failures → 15 min, then 1 h, then 24 h.
 - The country is on the allowlist (MaxMind GeoLite2). The IP is not a Tor exit (daily-updated list) and not a known VPN or proxy.
-- A blocked request gets HTTP 403 with a generic message, plus an audit event and an alert. The response never reveals which rule tripped.
+- A blocked request gets HTTP 403 with a generic message. The response never reveals which rule tripped.
+- **Not every blocked request gets an audit event** (D37). Entries stay forever, so a stranger could make the log longer without end. There is **one audit event, with its alert, for each address in a period of time**, whatever the reason was: a lockout, a ban, the country, Tor or a VPN. Every single try is a row in `login_attempt`, where old rows are deleted.
 
 **Step 1: prove it's you.**
 
@@ -247,9 +248,13 @@ Adding a file with a choice, asking "where would this go?", and pausing or resum
 
 ## 10. Tamper-evident audit log
 
-- Each row stores `hash = SHA-256(previous_hash || canonical_json(event))`. Canonical JSON means UTF-8, sorted keys and no insignificant whitespace **(proposed)**. The genesis `previous_hash` is 32 zero bytes **(proposed)**.
-- `POST /audit/verify` walks the chain and reports the first break.
-- The app's DB role has `INSERT` but no `UPDATE`/`DELETE` on `audit_event`, and a trigger blocks changes as a second guard. Migrations use a separate role.
+- Each row stores `hash = SHA-256(previous_hash || canonical_json(event))`. Canonical JSON means UTF-8, sorted keys and no insignificant whitespace. The genesis `previous_hash` is 32 zero bytes.
+- **Each row has a format number,** and it belongs to the hash. Format 1 covers `format`, `seq`, `at` (UTC, always six digits after the second), `kind`, `actor`, `result`, `device`, `ip`, `country` and `details`. So old rows can still be checked when a later format calculates in another way. The hash is calculated from what the database gives back, because jsonb and times can come back written differently.
+- **The numbers have no gaps.** The newest number and hash also stand in a row of their own, `audit_head`. Writing an entry locks this row and takes the next number, in the transaction of the action. So a request that is undone leaves no gap.
+- **Entries stay forever** (D37). The app's DB role has `SELECT` and `INSERT` on `audit_event`, but no `UPDATE`, `DELETE` or `TRUNCATE`. A trigger refuses all three for every role, as a second guard. Migrations use a separate role.
+- `POST /audit/verify` walks the chain and reports the first number from which it does not fit: a changed entry, a missing one in the middle, or missing ones at the end (`audit_head` knows the newest number).
+- **What never gets in:** file and folder names, email addresses, passwords, codes, tokens. `details` takes only fixed words, whole numbers, yes or no, and ids. Plain text is refused, also while the server runs.
+- **The known limit:** who controls the whole database can switch the guard off and rewrite the whole chain, with a new `audit_head`. The check then finds nothing. Only the signed weekly copy, which is outside of the database, shows it.
 - **Weekly:** the newest hash is signed with Ed25519 and emailed to the owner, so even full server access can't quietly rewrite older history.
 - `GET /audit/export` downloads the log plus signatures ("Export signed log").
 

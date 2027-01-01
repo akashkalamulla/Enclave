@@ -492,6 +492,163 @@
           }
         }
       }
+    },
+    "/api/v1/audit/verify": {
+      "post": {
+        "summary": "Verify",
+        "description": "Calculate every hash again. Changed or missing entries are found, also when the newest are missing.",
+        "operationId": "verify_api_v1_audit_verify_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "summary": "Read Log",
+        "description": "The entries of the audit log, the newest first.",
+        "operationId": "read_log_api_v1_audit_get",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "exclusiveMaximum": 9223372036854775808
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Group"
+                },
+                {
+                  "const": "blocked",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -505,6 +662,86 @@
         ],
         "title": "AuthMethod",
         "description": "How this session began. The second and the third one also needed the password."
+      },
+      "EntryBody": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "result": {
+            "type": "string",
+            "title": "Result"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "details": {
+            "title": "Details"
+          },
+          "hash": {
+            "type": "string",
+            "title": "Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "at",
+          "kind",
+          "actor",
+          "result",
+          "device",
+          "ip",
+          "country",
+          "details",
+          "hash"
+        ],
+        "title": "EntryBody",
+        "description": "The words are plain texts here. Somebody who changed the log can write anything into it,\nand then the page must still open."
       },
       "ErrorBody": {
         "properties": {
@@ -590,6 +827,15 @@
         ],
         "title": "FirstCode"
       },
+      "Group": {
+        "type": "string",
+        "enum": [
+          "sign_ins",
+          "keys_settings"
+        ],
+        "title": "Group",
+        "description": "The tabs of the page Activity. The tab \"blocked\" is not here: it shows a result, from every group."
+      },
       "HealthBody": {
         "properties": {
           "status": {
@@ -612,6 +858,40 @@
         ],
         "title": "HealthBody",
         "description": "What everybody may see. It never says which part is broken."
+      },
+      "LogBody": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryBody"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries",
+          "next_before",
+          "total"
+        ],
+        "title": "LogBody",
+        "description": "`next_before`: send it as `before` for older entries. `total`: so many are in the whole log."
       },
       "NewApp": {
         "properties": {
@@ -796,6 +1076,37 @@
         ],
         "title": "SignedInBody",
         "description": "`new_password`: the tripwire has fired. This session can only set a new password."
+      },
+      "VerifyBody": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "checked": {
+            "type": "integer",
+            "title": "Checked"
+          },
+          "first_break_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Break Seq"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "checked",
+          "first_break_seq"
+        ],
+        "title": "VerifyBody",
+        "description": "`checked`: so many entries are good. `first_break_seq`: from this number on, the chain does not fit."
       },
       "WithApp": {
         "properties": {

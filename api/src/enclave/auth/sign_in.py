@@ -6,7 +6,8 @@ not from the words and not from the time it takes.
 
 import hmac
 from dataclasses import dataclass
-from typing import Literal
+from enum import StrEnum, auto
+from typing import Literal, NoReturn
 from uuid import UUID
 
 from fastapi import APIRouter, Response
@@ -23,15 +24,23 @@ from enclave.auth.recovery import RecoveryCode, RecoveryCodeText, codes_left
 from enclave.auth.sessions import AuthMethod, end_all_sessions, start_session
 from enclave.db import DbSession
 from enclave.errors import Refused, may_answer
+from enclave.events import Actor, Kind, record_event
 from enclave.owner import Owner, read_owner
 
 # In a row, with the right password. Then the password is probably known to somebody else (D36)
 WRONG_CODES_UNTIL_THE_TRIPWIRE = 3
 
-# Why a try was refused. Only for the trace in the database, never for the answer
-type Mistake = Literal["setup_not_finished", "wrong_email", "wrong_password", "wrong_code", "used_code"]
-
 router = APIRouter()
+
+
+class Mistake(StrEnum):
+    """Why a try was refused. Only for the traces in the database, never for the answer."""
+
+    SETUP_NOT_FINISHED = auto()
+    WRONG_EMAIL = auto()
+    WRONG_PASSWORD = auto()
+    WRONG_CODE = auto()
+    USED_CODE = auto()
 
 
 class Credentials(Input):
@@ -79,7 +88,15 @@ async def sign_in_with_app(
     owner = await _finished_owner(parts, session, AuthMethod.APP_CODE)
     code = _code_of_app(parts, owner, body.code)
     mistake = await _mistake_before_the_code(parts, owner, body)
-    return SignedInBody(next=await _decide(session, response, owner, mistake, code))
+    next_step = await _decide(session, response, owner, mistake, code)
+    await record_event(
+        session,
+        Kind.SIGNED_IN,
+        Actor.OWNER,
+        method=code.method,
+        only_new_password=next_step == "new_password",
+    )
+    return SignedInBody(next=next_step)
 
 
 @router.post("/auth/recovery-code", responses=may_answer(401, 422, 503))
@@ -91,15 +108,22 @@ async def sign_in_with_recovery_code(
     code = await _recovery_code(parts, owner, body.recovery_code)
     mistake = await _mistake_before_the_code(parts, owner, body)
     next_step = await _decide(session, response, owner, mistake, code)
-    return RecoveredBody(next=next_step, codes_left=await codes_left(session))
+    left = await codes_left(session)
+    await record_event(
+        session,
+        Kind.RECOVERY_CODE_USED,
+        Actor.OWNER,
+        codes_left=left,
+        only_new_password=next_step == "new_password",
+    )
+    return RecoveredBody(next=next_step, codes_left=left)
 
 
 async def _finished_owner(parts: Parts, session: AsyncSession, method: AuthMethod) -> Owner:
     owner = await read_owner(parts.sessions)
     if owner is None or owner.setup_finished_at is None:
         # Faster than the other "no". That tells nobody anything: GET /setup says it too
-        await _leave_a_trace(session, method, "setup_not_finished")
-        raise Refused(401, "wrong_sign_in")
+        await _refuse(session, method, Mistake.SETUP_NOT_FINISHED)
     return owner
 
 
@@ -141,8 +165,8 @@ async def _mistake_before_the_code(parts: Parts, owner: Owner, body: Credentials
     # Always calculated, also for a wrong email. Otherwise that answer would be much faster
     password_fits = await parts.passwords.fits(body.password, owner.password_hash)
     if not _same_email(body.email, owner.email):
-        return "wrong_email"
-    return None if password_fits else "wrong_password"
+        return Mistake.WRONG_EMAIL
+    return None if password_fits else Mistake.WRONG_PASSWORD
 
 
 def _same_email(typed: str, real: str) -> bool:
@@ -155,6 +179,7 @@ async def _decide(
     """Start a session, or count the wrong code and refuse. All slow calculations are done before this.
 
     Every "no" sends the same commands to the database, also when one of them has nothing to do.
+    After a "yes", the route still has to write its entry into the audit log.
     """
     # Every sign-in waits here for the one before it. So they count one after the other
     before = (
@@ -164,30 +189,33 @@ async def _decide(
     ).one()
     if mistake is None and before.password_hash != owner.password_hash:
         # While we calculated, somebody has saved a new one
-        mistake = "wrong_password"
+        mistake = Mistake.WRONG_PASSWORD
     used_up = await session.scalar(code.use_up.where(literal(mistake is None)))
     if mistake is None and used_up is None:
-        mistake = "used_code" if code.known else "wrong_code"
+        mistake = Mistake.USED_CODE if code.known else Mistake.WRONG_CODE
 
     wrong_codes = before.wrong_codes
-    if mistake in ("wrong_code", "used_code"):
+    if mistake in (Mistake.WRONG_CODE, Mistake.USED_CODE):
         wrong_codes += 1
     elif mistake is None and not before.must_change_password:
         wrong_codes = 0
     must_change = before.must_change_password or wrong_codes >= WRONG_CODES_UNTIL_THE_TRIPWIRE
+    fires = must_change and not before.must_change_password
     await session.execute(update(Owner).values(wrong_codes=wrong_codes, must_change_password=must_change))
     # Only at the moment when it fires. Later wrong codes must not end the session that sets the new password
-    await end_all_sessions(session, only_if=must_change and not before.must_change_password)
-    await _leave_a_trace(session, code.method, mistake)
+    await end_all_sessions(session, only_if=fires)
     if mistake:
-        raise Refused(401, "wrong_sign_in")
+        await _refuse(session, code.method, mistake, tripwire_fires=fires)
+    await session.execute(insert(LoginAttempt).values(method=code.method, result="signed_in"))
     await start_session(session, response, code.method)
     return "new_password" if must_change else "done"
 
 
-async def _leave_a_trace(session: AsyncSession, method: AuthMethod, mistake: Mistake | None) -> None:
-    await session.execute(
-        insert(LoginAttempt).values(
-            method=method, result="refused" if mistake else "signed_in", reason=mistake
-        )
-    )
+async def _refuse(
+    session: AsyncSession, method: AuthMethod, mistake: Mistake, *, tripwire_fires: bool = False
+) -> NoReturn:
+    """Say no, and keep why. The third wrong code is not one entry more, it only has another word."""
+    await session.execute(insert(LoginAttempt).values(method=method, result="refused", reason=mistake))
+    kind = Kind.TRIPWIRE_FIRED if tripwire_fires else Kind.SIGN_IN_REFUSED
+    await record_event(session, kind, Actor.UNKNOWN, method=method, reason=mistake)
+    raise Refused(401, "wrong_sign_in")

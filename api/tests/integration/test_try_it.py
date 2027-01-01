@@ -1,8 +1,10 @@
 import asyncio
+import sys
 
 import database
 import pytest
 import try_it
+from fakes.terminal import Terminal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -75,3 +77,17 @@ def test_an_unknown_number_shows_what_there_is(
 ) -> None:
     assert try_it.main(arguments) == 1
     assert "python tests/try_it.py 2" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("question", ["the password", "the code"])
+def test_one_ctrl_c_is_enough(question: str) -> None:
+    with Terminal(sys.executable, try_it.__file__, "3") as window:
+        window.wait_for("(you don't see it)")
+        assert not window.shows_typed_letters()
+        if question == "the code":
+            window.type("only a test password")
+            window.wait_for("your app shows now")
+        window.press_ctrl_c()
+        assert window.exit_code(seconds=3) == 1
+        assert "Stopped." in window.said and "Traceback" not in window.said
+        assert window.shows_typed_letters()

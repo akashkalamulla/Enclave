@@ -1,0 +1,37 @@
+{
+  "about": "Two entries of the audit log in format 1. Made by hand, and the hashes with sha256sum: 32 bytes of prev_hash, then the text in 'hashed'. They must fit for ever, also in the browser.",
+  "entries": [
+    {
+      "seq": 1,
+      "format": 1,
+      "at": "2027-01-01T10:38:58+05:30",
+      "kind": "setup_started",
+      "actor": "unknown",
+      "result": "ok",
+      "device": null,
+      "ip": null,
+      "country": null,
+      "details": {},
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "62fdedd5d0b038a6abae75b6e9aacf9b5c7214d11f035bba80d43a5befba7bc6"
+    },
+    {
+      "seq": 2,
+      "format": 1,
+      "at": "2027-01-01T05:09:07.120450+00:00",
+      "kind": "sign_in_refused",
+      "actor": "unknown",
+      "result": "failed",
+      "device": "Chrome · Windows 11",
+      "ip": "203.0.113.7",
+      "country": "LK",
+      "details": { "reason": "wrong_code", "method": "password_totp" },
+      "prev_hash": "62fdedd5d0b038a6abae75b6e9aacf9b5c7214d11f035bba80d43a5befba7bc6",
+      "hash": "8301b3d002f6c285a384e16a7fa371ed86817328b91e1ff19bd577bc3aab1c38"
+    }
+  ],
+  "hashed": [
+    "{\"actor\":\"unknown\",\"at\":\"2027-01-01T05:08:58.000000+00:00\",\"country\":null,\"details\":{},\"device\":null,\"format\":1,\"ip\":null,\"kind\":\"setup_started\",\"result\":\"ok\",\"seq\":1}",
+    "{\"actor\":\"unknown\",\"at\":\"2027-01-01T05:09:07.120450+00:00\",\"country\":\"LK\",\"details\":{\"method\":\"password_totp\",\"reason\":\"wrong_code\"},\"device\":\"Chrome · Windows 11\",\"format\":1,\"ip\":\"203.0.113.7\",\"kind\":\"sign_in_refused\",\"result\":\"failed\",\"seq\":2}"
+  ]
+}

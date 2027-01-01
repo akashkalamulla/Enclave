@@ -26,7 +26,7 @@ Each box is one branch from the newest `dev`, with its own plan and its own test
   Done when a migration makes the table `owner`, the server's own role can't change a table, and the server does not start without a secret file and names the missing one.
 - [x] **3 · Password and code** · `backend/03-password-and-code`
   Done when the command signs in with the password and a code from the owner's real authenticator app, and refuses a wrong code, a used code and the password alone.
-- [ ] **4 · Audit log** · `backend/04-audit-log`
+- [x] **4 · Audit log** · `backend/04-audit-log`
   Done when the owner changes one row by hand in `psql`, and the check names exactly this row.
 - [ ] **5 · Worker and alerts** · `backend/05-worker-and-alerts`
   Done when a failed sign-in puts an email into the test mailbox and sends a live message over the WebSocket.

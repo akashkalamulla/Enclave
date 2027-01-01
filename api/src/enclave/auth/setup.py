@@ -19,6 +19,7 @@ from enclave.auth.sessions import (
 )
 from enclave.db import DbSession
 from enclave.errors import Denied, may_answer
+from enclave.events import Actor, Kind, record_event
 from enclave.owner import Owner, read_owner
 
 router = APIRouter()
@@ -85,6 +86,8 @@ async def start_setup(body: NewOwner, parts: ServerParts, session: DbSession, re
         raise Denied(409, "setup_closed")
     await end_all_sessions(session)
     await start_session(session, response, AuthMethod.SETUP)
+    # Nobody has shown yet that they are the owner
+    await record_event(session, Kind.SETUP_STARTED, Actor.UNKNOWN)
 
 
 @router.post("/security/totp", responses=may_answer(401, 403))
@@ -131,6 +134,7 @@ async def confirm_app(
     await session.execute(insert(RecoveryCode), [{"code_hash": hashed} for hashed in codes.values()])
     await end_all_sessions(session)
     await start_session(session, response, AuthMethod.APP_CODE)
+    await record_event(session, Kind.AUTHENTICATOR_ADDED, Actor.OWNER)
     return RecoveryCodes(recovery_codes=list(codes))
 
 

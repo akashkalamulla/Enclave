@@ -15,6 +15,7 @@ from enclave.auth.sessions import (
 from enclave.auth.sign_in import SignedInBody
 from enclave.db import DbSession
 from enclave.errors import Denied, may_answer
+from enclave.events import Actor, Kind, record_event
 from enclave.owner import Owner, read_owner
 
 router = APIRouter()
@@ -52,4 +53,5 @@ async def set_new_password(
         raise SignedOut
     await end_all_sessions(session)
     await start_session(session, response, visitor.method)
+    await record_event(session, Kind.PASSWORD_CHANGED, Actor.OWNER)
     return SignedInBody(next="done")

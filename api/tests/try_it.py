@@ -1,11 +1,12 @@
 """The owner tries a feature without a page (D31). Each step says in plain words what it does and what it saw.
 
-docker compose exec api python tests/try_it.py 3
+docker compose exec api python tests/try_it.py 4
 
 It works as often as you like. What it writes goes only into the test database.
 """
 
 import asyncio
+import signal
 import sys
 import tempfile
 import urllib.request
@@ -18,18 +19,15 @@ import database
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import func, insert, select, text
-from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncConnection
-from sqlalchemy.sql import Executable
-from tries import sign_in
-from tries.looking import address_of_enclave, connected, owners_in_enclave
+from tries import audit, sign_in
+from tries.looking import NOT_ALLOWED, address_of_enclave, connected, owners_in_enclave, try_and_undo
 from tries.report import Report, Step, run_all
 
 from enclave.config import SettingsError, load_settings
 from enclave.owner import Owner
 
 # The numbers that PostgreSQL gives its errors
-NOT_ALLOWED, ALREADY_THERE, AGAINST_A_RULE = "42501", "23505", "23514"
+ALREADY_THERE, AGAINST_A_RULE = "23505", "23514"
 
 
 # Feature 2: the database
@@ -127,6 +125,7 @@ def steps_of_the_database() -> list[Step]:
 FEATURES: dict[str, tuple[str, Callable[[], list[Step]]]] = {
     "2": ("Database", steps_of_the_database),
     "3": ("Password and code", sign_in.steps),
+    "4": ("Audit log", audit.steps),
 }
 
 
@@ -139,19 +138,6 @@ def ask_the_server() -> str:
             return str(load(answer)["status"])
     except HTTPError as answer:
         return str(load(answer)["status"])
-
-
-async def try_and_undo(connection: AsyncConnection, command: Executable) -> tuple[str | None, str]:
-    """The number and the words of the error, or no number when the database did it. Undone in every case."""
-    point = await connection.begin_nested()
-    try:
-        await connection.execute(command)
-    except DBAPIError as error:
-        cause = error.orig.__cause__ if error.orig else None
-        return getattr(cause, "sqlstate", None), f"refused, {cause}".splitlines()[0]
-    finally:
-        await point.rollback()
-    return None, "the database did it"
 
 
 def main(arguments: list[str]) -> int:
@@ -169,5 +155,12 @@ def main(arguments: list[str]) -> int:
         return 1
 
 
+def stop_now(*_: object) -> None:
+    raise KeyboardInterrupt
+
+
 if __name__ == "__main__":
+    # With Python's own handler, asyncio takes over: it only notes the first Ctrl+C, and the script goes on
+    # waiting for the keyboard. It leaves a handler of ours alone, so the first one is enough
+    signal.signal(signal.SIGINT, stop_now)
     sys.exit(main(sys.argv[1:]))

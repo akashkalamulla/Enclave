@@ -6,6 +6,7 @@ import database
 import pyotp
 import pytest
 from argon2 import PasswordHasher
+from audit_log import commands_after_the_log
 from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, PASSWORD, SETTINGS, Sql
@@ -34,11 +35,16 @@ def clock() -> Clock:
 
 @pytest.fixture
 async def app(clock: Clock) -> AsyncIterator[FastAPI]:
-    """The server with the test database, started and stopped like the real one."""
+    """The server with the test database, started and stopped like the real one.
+
+    In every test it also watches that the audit log comes last.
+    """
     app = create_app(SETTINGS.model_copy(update={"db_app_url": database.address("db_app_url")}))
     app.state.clock = clock
+    late = commands_after_the_log(app.state.sessions.kw["bind"])
     async with app.router.lifespan_context(app):
         yield app
+    assert late == []
 
 
 @pytest.fixture(scope="session")

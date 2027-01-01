@@ -60,7 +60,7 @@ The order follows dependencies: storage needs sign-in and keys first, and sharin
 
 ### Feature 4 · Audit log
 
-- **Backend:** `audit_event` with hash chain; `record_event()` in the same transaction; INSERT-only role + trigger; `GET /audit`, `POST /audit/verify`.
+- **Backend:** `audit_event` with hash chain, `audit_head` with the newest number and hash; `record_event()` in the same transaction, always last; INSERT-only role + trigger; `GET /audit`, `POST /audit/verify`. The entries of feature 3 (D37).
 - **Frontend:** Activity screen: audit table with filters kept in the URL; "chain verified" card with **Verify again**.
 - **Logic to learn:** hash chains: why changing one event breaks every hash after it.
 - **Done when:** editing one row by hand in `psql` (as the migrate role) makes verify point at that row.

@@ -85,8 +85,9 @@ erDiagram
 | `api_key` | `name`, `key_hash`, `scopes` (e.g. upload only), `folder_id`, `ip_allowlist` (cidr[]), `expires_at`, `last_used_at`, `last_used_ip` | Shown once, stored as a hash |
 | `alert_channel` | `kind` (email, push, telegram, webhook), `target_enc`, `verified_at`, `enabled` | Secrets envelope-encrypted |
 | `alert_rule` | `event_kind`, `enabled`, `priority` | Plain |
-| `alert_delivery` **(proposed)** | `audit_event_id`, `channel_id`, `state`, `attempts`, `delivered_at`, `latency_ms` | Drives the "Alert delivery" card |
-| `audit_event` | `seq` (bigserial), `at`, `kind`, `actor` (owner, api key, share recipient, system), `device`, `ip`, `country`, `result`, `details` (jsonb, no names or secrets), `prev_hash`, `hash` | INSERT-only role + trigger; hash chain |
+| `alert_delivery` **(proposed)** | `audit_seq`, `channel_id`, `state`, `attempts`, `delivered_at`, `latency_ms` | Drives the "Alert delivery" card |
+| `audit_event` | `seq` (1, 2, 3, without a gap; no bigserial), `format` (how the hash was calculated), `at`, `kind`, `actor` (owner, api key, share recipient, system, or `unknown`: somebody who is not signed in), `device`, `ip`, `country`, `result` (ok, allowed, approved, blocked, failed), `details` (jsonb, no names or secrets), `prev_hash`, `hash` | INSERT-only role + trigger; hash chain; stays forever |
+| `audit_head` (exactly one row) | `seq`, `hash` of the newest entry | The check notices missing entries at the end. The row lock on it gives each entry its number |
 | `audit_signature` **(proposed)** | `seq_upto`, `hash`, `signature` (Ed25519), `signed_at`, `emailed_at` | Weekly signed head hash |
 | `recent_event` | `at`, `blob_enc` | Encrypted in the browser with the history key |
 | `bin_settings` (one row) **(proposed)** | `retention_days` (7, 30 or 90; default 30), `passkey_to_delete_forever`, `mass_delete_guard`, `empty_provider_trash` | Plain settings |
@@ -225,8 +226,8 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 | `GET /alerts/rules`, `PUT /alerts/rules` **(proposed)** | session / step-up | The "Alert me when" toggles |
 | `GET /alerts/delivery` **(proposed)** | session | Delivery stats (last 24 h) |
 | `GET /activity/summary` **(proposed)** | session | Blocked attempts per day (7 days), top blocked sources |
-| `GET /audit` | session | Filter by kind (sign-ins, blocked, sharing, files, keys and settings), text (IP, device, file id), range; paged |
-| `POST /audit/verify` | session | Walk the chain; report the first break |
+| `GET /audit` | session | The newest first, in pages by number (`before`, `limit`). Filter by `group` (sign-ins, blocked, keys and settings; features 12 and 16 add files and sharing) and `since`. Feature 6 adds the text (IP, device, file id) |
+| `POST /audit/verify` | session | Walk the chain in parts; report the first break |
 | `GET /audit/export` | step-up | Signed log export |
 | `GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/{id}` **(proposed)** | session / step-up | Scoped API keys (shown once) |
 
@@ -363,8 +364,9 @@ At most 2 storage jobs run at once. Uploads come first, then repairs, then other
 
 ## 7. Alerts and audit implementation
 
-- One function, `record_event(kind, …)`, writes the `audit_event` row in the **same transaction** as the action, computing `hash = SHA-256(prev_hash || canonical_json(event))` under a row lock on the chain head. After commit, it enqueues `deliver_alert` if a rule matches.
-- The DB role `enclave_app` has `INSERT` and `SELECT` on `audit_event`, but no `UPDATE`/`DELETE`. A `BEFORE UPDATE OR DELETE` trigger raises as a second guard. Migrations run as `enclave_migrate`.
+- One function, `record_event(kind, …)`, writes the `audit_event` row in the **same transaction** as the action, computing `hash = SHA-256(prev_hash || canonical_json(event))` under a row lock on the chain head (`audit_head`). It is always the last step of a request: first `owner`, then `session`, then the log. So nobody waits for each other for ever, and the log is locked only for a moment. After commit, it enqueues `deliver_alert` if a rule matches.
+- One request writes one entry. The third wrong code in a row is one entry `tripwire_fired`, not two. So it takes the same commands and the same time as every other "no".
+- The DB role `enclave_app` has `INSERT` and `SELECT` on `audit_event`, but no `UPDATE`/`DELETE`. A `BEFORE UPDATE OR DELETE OR TRUNCATE` trigger raises as a second guard. Migrations run as `enclave_migrate`.
 - `POST /audit/verify` recomputes the chain and returns `{ok, checked, first_break_seq?}`.
 - Weekly, `sign_audit` signs `(seq, hash)` with the Ed25519 key from `secrets/` and emails it.
 
@@ -402,10 +404,11 @@ api/
 │   ├── config.py         # pydantic-settings; secrets read from files
 │   ├── db.py             # async engine, session dependency
 │   ├── deps.py           # current_session, require_step_up, rate_limit, gate_checks
+│   ├── chain.py          # what an entry of the log is, its hash, and the walk through the chain (no database)
 │   ├── events.py         # record_event (audit + alert enqueue)
 │   ├── auth/             # passkeys, password + TOTP, recovery codes, device approval, lockouts
 │   ├── risk/             # GeoIP, Tor list, country and new-device checks
-│   ├── audit/            # hash chain, verify, signed export
+│   ├── audit.py          # read the log and check it; signed export (feature 17)
 │   ├── alerts/           # email, Web Push, Telegram, webhook senders; rules
 │   ├── vault/            # wrapped vault key, recovery
 │   ├── files/            # folders, uploads, manifests, segment streaming

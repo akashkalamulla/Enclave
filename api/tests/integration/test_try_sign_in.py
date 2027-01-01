@@ -7,6 +7,7 @@ import try_it
 from fakes.phone import Clock, Phone
 from sqlalchemy import text
 from tries import looking, sign_in
+from tries.looking import fingerprint_of_enclave
 
 from enclave.auth import sign_in as real_sign_in
 from enclave.db import make_engine
@@ -40,7 +41,7 @@ def only_the_test_database(_migrated: None, monkeypatch: pytest.MonkeyPatch) -> 
     async def fingerprint() -> dict[str, str]:
         return {"owner": "the same"}
 
-    monkeypatch.setattr(sign_in, "fingerprint_of_enclave", fingerprint)
+    monkeypatch.setattr(looking, "fingerprint_of_enclave", fingerprint)
     yield
     asyncio.run(database.rebuild())
 
@@ -119,7 +120,7 @@ def test_a_change_in_enclave_is_noticed(
         return {"owner": next(values)}
 
     use(FakeHands(clock), clock, monkeypatch)
-    monkeypatch.setattr(sign_in, "fingerprint_of_enclave", fingerprint)
+    monkeypatch.setattr(looking, "fingerprint_of_enclave", fingerprint)
     assert try_it.main(["3"]) == 1
     assert capsys.readouterr().out.count("WRONG") == 1
 
@@ -150,12 +151,12 @@ def test_ctrl_c_ends_it_without_a_wall_of_text(
 
 async def test_the_fingerprint_changes_with_every_row(tables: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(looking, "address_of_enclave", database.address)
-    before = await looking.fingerprint_of_enclave()
+    before = await fingerprint_of_enclave()
     assert before.keys() >= {"owner", "session", "recovery_code", "login_attempt"}
-    assert await looking.fingerprint_of_enclave() == before
+    assert await fingerprint_of_enclave() == before
     engine = make_engine(database.address("db_app_url"))
     async with engine.begin() as connection:
         await connection.execute(text("INSERT INTO login_attempt (method, result) VALUES ('a', 'b')"))
     await engine.dispose()
-    after = await looking.fingerprint_of_enclave()
+    after = await fingerprint_of_enclave()
     assert [table for table in before if before[table] != after[table]] == ["login_attempt"]
