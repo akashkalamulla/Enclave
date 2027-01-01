@@ -60,9 +60,9 @@ erDiagram
 
 | Table | Key columns | Protection |
 | --- | --- | --- |
-| `owner` (exactly one row) | `email`, `password_hash`, `totp_secret_enc`, `totp_enabled`, `always_ask_code`, `vault_key_wrapped_by_kek`, `vault_key_wrapped_by_recovery`, `argon2_salt`, `argon2_params` (jsonb), `vault_key_fingerprint`, `recovery_kit_verified_at`, `must_change_password` | Argon2id hash; TOTP secret envelope-encrypted; vault key wrapped in the browser |
+| `owner` (exactly one row) | `email`, `password_hash`, `setup_finished_at` (null = the setup may start again), `totp_secret_enc`, `totp_last_step` (the newest 30 seconds from which a code was used), `wrong_codes` (in a row, with the right password), `always_ask_code`, `vault_key_wrapped_by_kek`, `vault_key_wrapped_by_recovery`, `argon2_salt`, `argon2_params` (jsonb), `vault_key_fingerprint`, `recovery_kit_verified_at`, `must_change_password` | Argon2id hash; TOTP secret envelope-encrypted; vault key wrapped in the browser |
 | `webauthn_credential` | `credential_id`, `public_key`, `sign_count`, `transports`, `name` ("MacBook Pro (Touch ID)", "YubiKey 5C NFC"), `kind` (passkey or security key), `created_at`, `last_used_at` | Public keys only |
-| `recovery_code` | `code_hash`, `used_at` | Argon2id hash; 10 per set; a new set replaces the old one |
+| `recovery_code` | `code_hash`, `used_at` | Argon2id hash, one salt for the whole set; 10 per set; a new set replaces the old one |
 | `device` | `name` ("Chrome · Windows 11"), `kind` (browser or phone app), `token_hash`, `trusted_until`, `is_approver`, `push_subscription` (jsonb), `last_ip`, `last_country`, `last_seen_at` | Token stored as a hash |
 | `session` | `token_hash`, `device_id`, `ip`, `country`, `auth_method` (passkey, security key, password+totp, recovery code), `created_at`, `expires_at`, `last_active_at`, `last_step_up_at`, `revoked_at` | SHA-256 hash of the token; the cookie holds the only copy |
 | `device_approval` | `device_id`, `number` (10–99), `candidates` (int[3]), `ip`, `country`, `user_agent`, `expires_at` (+2 min), `result` (pending, approved, denied, wrong, expired) | Short-lived |
@@ -106,12 +106,12 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
-| `POST /setup` **(proposed)** | public, only while no owner exists | Create the owner: email, password, first passkey, wrapped vault key (made in the browser), Argon2id params; marks the first device trusted |
+| `GET /setup` | public | Is the setup still open? So the page knows if it shows the setup or the sign-in (D36) |
+| `POST /setup` | public, until the first code from the app is confirmed (D36) | Create the owner: email and password. Started again, it replaces the unfinished owner and ends its session. Later also the first passkey (feature 7), the wrapped vault key and its Argon2id params (feature 9), and the trusted first device (feature 8) |
 | `POST /auth/passkey/options` | public | WebAuthn challenge |
 | `POST /auth/passkey/verify` | public | Verify the assertion → next step (device approval or session) |
-| `POST /auth/password` | public | Password **and** TOTP code together (the backend plan lists `POST /auth/password` then `POST /auth/totp`; both values must be checked before any success signal, and the tripwire fires on a correct password with a wrong code) |
-| `POST /auth/totp` | public | Second half of the password route, if kept as two calls |
-| `POST /auth/recovery-code` **(proposed)** | public | Use one recovery code instead of the authenticator or phone approval |
+| `POST /auth/password` | public | Email, password **and** TOTP code together (Q12). Every "no" is the same `401 wrong_sign_in`. The tripwire fires on the 3rd wrong code in a row with the correct password. After it, the answer says `next: new_password` |
+| `POST /auth/recovery-code` | public | The same with one recovery code instead of the code from the app. Later also instead of the phone approval. It always needs the password |
 | `POST /auth/device/request` | public (after step 1) | Create a pending approval; returns the 2-digit number and expiry |
 | `GET /devices/approvals/{id}` **(proposed)** | trusted-device session | Details for the phone screen (device, location, IP, candidates) |
 | `POST /devices/{id}/approve` | trusted-device session + passkey | Approve with the picked number |
@@ -214,11 +214,11 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 | `GET /security`, `PUT /security` | session / step-up | Countries, Tor/VPN, lockout steps, device approval, passkey required, tripwire, step-up, session length, idle lock |
 | `GET /security/score` **(proposed)** | session | Score and "things left to fix" |
 | `POST /security/passkeys`, `DELETE /security/passkeys/{id}` | step-up | Add or remove a passkey or security key (removal refused if it is the last strong factor) |
-| `POST /security/totp` | step-up | Start setup: returns the QR `otpauth://` URI and text key |
-| `POST /security/totp/confirm` | session (during setup) | Confirm with the first code → enabled; returns 10 recovery codes once |
+| `POST /security/totp` | step-up; the unfinished owner without it (D36) | Start setup: returns the QR `otpauth://` URI and text key |
+| `POST /security/totp/confirm` | session (during setup) | Confirm with the first code → enabled, and the first-time setup is finished; returns 10 recovery codes once |
 | `DELETE /security/totp` | step-up | Remove (refused without a passkey) |
 | `POST /security/backup-codes` | step-up | Regenerate the 10 recovery codes (old set cancelled) |
-| `PUT /security/password` **(proposed)** | step-up | Change the owner password |
+| `PUT /security/password` | step-up; after the tripwire the session that must choose a new one (D36) | Change the owner password. The new one must be different |
 | `GET /security/bans`, `POST /security/bans`, `DELETE /security/bans/{id}` **(proposed)** | session / step-up | Ban list ("Ban IP", "Block IP permanently", "Manage ban list") |
 | `GET /alerts/channels`, `PUT /alerts/channels` | session / step-up | Email, push, Telegram, webhook |
 | `POST /alerts/test` | session | "Send test alert" |
@@ -242,7 +242,7 @@ FastAPI builds the OpenAPI schema from these routes and their Pydantic models. T
 | Dependency | Checks |
 | --- | --- |
 | `gate_checks` | IP ban, lockout, country, Tor/VPN (all `/auth` routes) |
-| `current_session` | Valid cookie session, not revoked, not idle-expired; CSRF on writes |
+| `current_session` | Valid cookie session, not revoked, not idle-expired; CSRF on writes; setup finished, and no new password needed (D36) |
 | `require_step_up` (`require_recent_passkey`) | `last_step_up_at` within 5 min, else `403 {"code":"step_up_required"}` |
 | `require_folder_passkey` | For folders (and their descendants) with "Passkey to open": a recent passkey assertion |
 | `rate_limit(key, n, window)` | Redis sliding window per IP and per account |

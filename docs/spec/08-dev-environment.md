@@ -66,7 +66,7 @@ enclave/
 | `db_app_url` | asyncpg URL for `enclave_app` | The same command |
 | `db_migrate_url` | asyncpg URL for `enclave_migrate` | The same command |
 | `redis_url` | Redis URL | Write by hand |
-| `server_master_key` | 32 random bytes (base64) wrapping per-credential data keys | `python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"` |
+| `server_master_key` | 32 random bytes (base64) wrapping per-credential data keys | The same command |
 | `audit_signing_key` | Ed25519 private key (PEM) | `openssl genpkey -algorithm ed25519` |
 | `vapid_private_key` | Web Push private key (public key goes in `.env`) | `npx web-push generate-vapid-keys` or py_vapid |
 | `smtp_url` | SMTP URL (dev: `smtp://mailpit:1025`) | Write by hand |

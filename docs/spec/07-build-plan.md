@@ -45,15 +45,17 @@ The order follows dependencies: storage needs sign-in and keys first, and sharin
 ### Feature 3 · Password and authenticator-code sign-in
 
 - **Backend:**
-  - `POST /setup` (owner email + password)
+  - `GET /setup`, `POST /setup` (owner email + password), open until the first code is confirmed (D36)
   - Argon2id hashing; TOTP setup (`POST /security/totp`, `/confirm`) with 10 recovery codes
-  - `POST /auth/password` (+ code), checked together
+  - `POST /auth/password` (email, password and code), checked together
+  - `POST /auth/recovery-code` (email, password and a recovery code)
   - Sessions (cookie, hash in DB, idle and absolute expiry), CSRF
   - `GET /sessions`, `POST /auth/logout`
-  - Tripwire skeleton (correct password + wrong code → lock everywhere flag + alert later)
+  - Tripwire (correct password + 3 wrong codes in a row → all sessions end, a new password is needed; the live message and the alert come with feature 5), and `PUT /security/password` for the way back in
+  - A small `login_attempt`: every try with its reason. The IP address and the country come with feature 6
 - **Frontend:** sign-in step 1 (PasswordField + CodeField); the authenticator setup dialog with QR, recovery codes shown once; a minimal Security page shell; 401 handling.
 - **Logic to learn:** why Argon2id is slow on purpose; how a 6-digit code comes from a shared secret and the clock (TOTP); cookie flags; CSRF.
-- **Tests first:** TOTP window ±1, code reuse refused, password-only refused, wrong code → tripwire.
+- **Tests first:** TOTP window ±1, code reuse refused, password-only refused, 3 wrong codes → tripwire.
 - **Done when:** you sign in with a Microsoft Authenticator code, and a wrong code is refused.
 
 ### Feature 4 · Audit log
@@ -79,14 +81,14 @@ The order follows dependencies: storage needs sign-in and keys first, and sharin
 
 ### Feature 7 · Passkeys and step-up
 
-- **Backend:** `webauthn_credential`; `POST /auth/passkey/options|verify`; `POST /security/passkeys` (add, remove); `POST /auth/step-up`; `require_step_up` dependency on risky routes; "Passkey or security key required" and "Always ask for a code" settings.
+- **Backend:** `webauthn_credential`; `POST /auth/passkey/options|verify`; `POST /security/passkeys` (add, remove); `POST /auth/step-up`; `require_step_up` dependency on risky routes; what had to wait for step-up: a new or removed authenticator, `POST /security/backup-codes`, and a normal change of the password (D36); "Passkey or security key required" and "Always ask for a code" settings.
 - **Frontend:** passkey sign-in (with autofill), add/remove passkey in Security, the step-up dialog plus an automatic retry wrapper for `403 step_up_required`.
 - **Logic to learn:** the WebAuthn challenge and response; why a passkey is bound to the site and can't be phished.
 - **Done when:** you sign in with a passkey, and changing a security setting asks for a fresh tap.
 
 ### Feature 8 · New-device approval
 
-- **Backend:** `device` (token hash, trusted until), `device_approval`; `POST /auth/device/request`; `GET /devices/approvals/{id}`; `POST /devices/{id}/approve|deny`; Web Push via `pywebpush` (VAPID keys in `secrets/`); lockdown on deny, wrong number or expiry; `POST /auth/recovery-code`.
+- **Backend:** `device` (token hash, trusted until), `device_approval`; `POST /auth/device/request`; `GET /devices/approvals/{id}`; `POST /devices/{id}/approve|deny`; Web Push via `pywebpush` (VAPID keys in `secrets/`); lockdown on deny, wrong number or expiry; a recovery code in place of the phone approval.
 - **Frontend:** sign-in step 2 (big number, countdown, WebSocket wait); web app manifest + first service worker (push only); `/approve/$requestId` phone screen (3 numbers, deny); phone layout with bottom tabs.
 - **Logic to learn:** push subscriptions and VAPID keys; WebSockets; number matching.
 - **Note:** the phone must reach the dev stack over HTTPS here (Web Push and installation need it). Use a tunnel such as Tailscale or Cloudflare Tunnel.

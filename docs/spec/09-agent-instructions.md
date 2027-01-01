@@ -66,7 +66,7 @@ If something isn't covered, **ask the owner**. Don't invent features, routes or 
 | Store the vault key, file keys or the passphrase anywhere persistent "for convenience" | Keep them only in the worker's memory; a refresh means unlocking again |
 | Search file names on the server | Build the search index in the browser after decrypting (`GET /folders/tree` + lists) |
 | Return "wrong password" versus "wrong code" versus "country blocked" | Return one generic message; record the real reason only in the audit log |
-| Accept the password and then ask for TOTP in a way that reveals the password was right | Check both before any success signal; correct password + wrong code fires the **tripwire** |
+| Accept the password and then ask for TOTP in a way that reveals the password was right | Check both before any success signal; the same "no" for everything; correct password + 3 wrong codes in a row fires the **tripwire** (D36) |
 | Use bearer tokens in `localStorage` | Use an `HttpOnly` `Secure` `SameSite=Strict` cookie + CSRF header |
 | Delete the old piece, then upload the new one | Write the new piece, verify its hash, update the DB, **then** delete the old one |
 | Put 2 parts of the same segment on one account, or 2 of them on MEGA | Every part on a different account, at most one on MEGA. Only `plan_places` picks accounts, never a second piece of code |

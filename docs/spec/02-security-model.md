@@ -21,7 +21,7 @@ Enclave is a security product first. This file says what is protected, from whom
 | **Cloud provider** (Google, MEGA) or a hacked cloud account | Read, delete or withhold stored pieces | Pieces are ciphertext with random names. 2-of-3 erasure coding or 2 copies, every part on a different account, and at most one of them on MEGA. A weekly integrity check repairs a bad piece, and the owner starts the repair when an account closes |
 | **Thief with a full copy of the server disk and database** | Read everything the server stores | Only ciphertext, wrapped keys, hashes and envelope-encrypted credentials. The server master key is in a root-only secret file or KMS, not in the DB. Passwords are Argon2id |
 | **Network attacker** | Intercept traffic | HTTPS only (Caddy, HSTS). Share keys sit in the URL `#` fragment, which is never sent over the network |
-| **Password thief** | Knows the owner password | Password alone never signs in (it needs TOTP too, or a passkey). A correct password with a wrong code triggers the **leaked-password tripwire** |
+| **Password thief** | Knows the owner password | Password alone never signs in (it needs TOTP too, or a passkey). A correct password with 3 wrong codes in a row triggers the **leaked-password tripwire** |
 | **Phisher** | Fake sign-in page | Passkeys are bound to the real domain and can't be phished. Number matching needs the real screen's number |
 | **Attacker with a new device** | Gets past step 1 somehow | New-device approval on the trusted phone. Deny or a wrong number kills the session, bans the IP and locks the vault everywhere |
 | **Brute force** | Many tries | Per-IP lockouts (5 → 15 min → 1 h → 24 h), rate limits on every public route, a generic error that never says which check failed |
@@ -133,9 +133,10 @@ flowchart TD
   G -- blocked --> B["403 generic message<br/>+ audit event + alert"]
   G -- ok --> M{Method}
   M -- passkey or security key --> PK["WebAuthn assertion<br/>challenge, signature, UV, sign counter"]
-  M -- fallback --> PW[Password AND TOTP code in one request]
+  M -- fallback --> PW["Email, password AND code in one request<br/>(the code of the app, or a recovery code)"]
   PK --> D{"Known device cookie?<br/>trusted under 30 days"}
-  PW -->|correct password, wrong code| TW["Leaked-password tripwire:<br/>lock vault everywhere, sign out all,<br/>high-priority alert, force new password"]
+  PW -->|"anything wrong"| NO["The same general no.<br/>The try stays in the database"]
+  PW -->|"correct password, 3rd wrong code in a row"| TW["Leaked-password tripwire:<br/>lock vault everywhere, sign out all,<br/>high-priority alert, force new password"]
   PW -->|both correct| D
   D -- yes --> S[Session issued]
   D -- no --> NA["Device approval: 2-digit number shown,<br/>push to trusted phone, 2-minute expiry"]
@@ -155,7 +156,7 @@ flowchart TD
 **Step 1: prove it's you.**
 
 - **Passkey or security key (default).** `POST /auth/passkey/options` issues a one-time challenge, and `POST /auth/passkey/verify` checks the signature, user verification and sign counter. Settings: RP ID is the domain, `userVerification: required`, discoverable credentials, attestation `none` **(proposed)**.
-- **Fallback:** the password **and** a TOTP code, checked together. One without the other is always rejected, and a code can't be reused.
+- **Fallback:** the email, the password **and** a TOTP code, checked together. One without the other is always rejected, and a code can't be reused. A recovery code works in place of the TOTP code (`POST /auth/recovery-code`), also for a normal sign-in.
 - A setting, "Passkey or security key required", keeps password + code as a fallback only. "Always ask for a code" adds TOTP even after a passkey (off by default).
 
 **Step 2: approve a new device.**
@@ -164,7 +165,7 @@ flowchart TD
 - The server pushes it to trusted devices over Web Push and WebSocket. The phone shows 3 numbers, one of them correct, and the owner must tap the match within 2 minutes, then confirm with the phone's passkey.
 - **Deny or a wrong number:** that session is killed, the IP banned, every session signed out and the vault locked everywhere.
 - **Expired:** treated as suspicious and triggers the tripwire.
-- **No phone nearby:** a single-use recovery code (see §7).
+- **No phone nearby:** a single-use recovery code, together with the password (see §7).
 - Known devices skip this step for 30 days. The device token is random and stored as a hash.
 
 **Step 3: session.**
@@ -172,11 +173,16 @@ flowchart TD
 - A random 256-bit token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, stored server-side only as a SHA-256 hash.
 - 12-hour absolute lifetime (setting: 4, 12 or 24 h) and a 30-minute idle timeout.
 - A new token is issued after sign-in and after step-up.
-- A CSRF header is required on every write. There are no bearer tokens in `localStorage`.
+- A CSRF header (`X-CSRF-Token`) is required on every write. Its value is calculated from the session token for this one purpose: HMAC-SHA-256 with a fixed name. So it is never the same as the hash in the database. The page reads it from a second cookie without `HttpOnly`. There are no bearer tokens in `localStorage`.
 
 **Step 4 (browser only): unlock the vault.** Only after steps 1–2 does `GET /vault` return the wrapped vault key and the Argon2id salt and parameters. The browser derives the KEK from the passphrase and unwraps the vault key. The passphrase never reaches the server. The vault auto-locks after 15 min idle (setting: 5, 15 or 60 min).
 
-**Leaked-password tripwire.** A correct password followed by a wrong TOTP code, or by a denied or expired device approval, means the password is probably known to someone else. Enclave locks the vault everywhere, signs out every device, sends a high-priority alert and forces a new password at next sign-in.
+**Leaked-password tripwire (D36).** A correct password with **3 wrong codes in a row**, or a denied or expired device approval, means the password is probably known to someone else. Enclave locks the vault everywhere, signs out every device, sends a high-priority alert and forces a new password at next sign-in.
+
+- **One mistyped code is not an alarm.** Only a complete sign-in sets the count back to 0, time does not. A wrong recovery code and a used code count like a wrong code. Every one leaves its trace in the database.
+- **The answer is always the same general "no",** also for the third one. So nobody learns that the password was right.
+- **The way back in:** the old password with a right code, or with a recovery code, opens only one thing: set a new password, which must be different. Everything else stays closed until that is done. Then the owner is signed in, and the count is 0.
+- More wrong codes after the alarm don't end the session in which the owner chooses the new password.
 
 **Step-up for risky actions.** These need a passkey check within the last 5 minutes (`require_recent_passkey` dependency, `POST /auth/step-up`):
 
@@ -195,14 +201,16 @@ Adding a file with a choice, asking "where would this go?", and pausing or resum
 ## 7. Authenticator app (TOTP) and recovery codes
 
 - **Standard TOTP** (RFC 6238) with SHA-1, 6 digits and a 30-second period, because every app supports these settings. It works with Microsoft Authenticator, Google Authenticator, 1Password, Aegis and others.
-- **Setup** (Security → Authenticator app, after step-up):
+- **Setup** (Security → Authenticator app, after step-up; in the first-time setup without step-up, because there is no passkey yet):
   - The server creates a random 160-bit secret and shows it once, as a QR code (`otpauth://totp/Enclave:<email>?secret=…&issuer=Enclave`) and as a text key.
   - It only turns on after the owner types a correct code back.
+  - **The first-time setup is finished with this first code (D36).** Until then, `POST /setup` may start again: it replaces the unfinished owner and ends its session. After that it is closed for good. An unfinished owner can reach only the setup of the authenticator.
 - **Storage.** The secret is AES-GCM encrypted under the server key. It is never logged and never shown again. Moving to a new phone means setting it up again.
-- **Checking.** The current window is accepted, plus ±1 window for clock drift. A code from an already-used window is refused. Comparison is constant-time, and wrong codes count toward lockouts.
+- **Checking.** The current window is accepted, plus ±1 window for clock drift. A code from an already-used window is refused. Comparison is constant-time, and wrong codes count toward the tripwire and lockouts. When two requests bring the same code at the same moment, the database decides that only one is accepted.
 - **Recovery codes (canonical: one set of 10).**
   - The Security screen shows "Recovery codes · 8 of 10 left · each works once". This spec treats the backend plan's "backup codes" and the sign-in screen's "recovery code" as **one set of 10 single-use codes**. They work when the authenticator app is unavailable and when the phone isn't nearby for device approval.
-  - The codes are stored as Argon2id hashes. Regenerating needs step-up and cancels the old set. Every use is audited and alerted.
+  - A recovery code always needs the password too, works once, and a wrong one counts like a wrong code.
+  - The codes are stored as Argon2id hashes, all of one set with the same salt. So one calculation is enough to look one up, and a wrong code takes as long as a wrong password. Regenerating needs step-up and cancels the old set. Every use is audited and alerted.
 - **Every change is loud.** Adding, replacing or removing the authenticator needs step-up, writes an audit event and sends an alert. Removal is refused if no passkey would be left.
 - **Not used:** Microsoft Authenticator's tap-to-approve push only works for Microsoft accounts. Enclave uses its own number matching on its own phone app, and authenticator apps only supply 6-digit codes.
 - **Don't confuse:** *recovery codes* (sign-in fallback, 10 single-use codes) are different from the *recovery key / recovery kit* (unlocks the vault if the passphrase is forgotten).

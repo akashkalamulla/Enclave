@@ -39,8 +39,8 @@ Status key:
 | Q20 🟡 | **Upload spool capacity.** Segments are up to 1 GiB, and several uploads can run at once | `SPOOL_MAX_BYTES` setting, 5 GB at most. Moves don't use the spool. When full, chunk uploads get `503` with `Retry-After` and the browser backs off. Wipe after verify |
 | Q21 ✅ | **Free MEGA download quota versus 2-of-3 reads.** Each read needs 2 pieces of up to ~512 MiB | Answered by the main pool design (D29): a read takes only a small range of two pieces, from Google first and from MEGA only when it is needed. "Read other pieces when a download limit hits" stays as the fallback |
 | Q22 🟡 | **Thumbnails and grid previews** | Not in v1. Later: generated in the browser, stored encrypted like any file |
-| Q23 🟡 | **Password + code endpoint naming** (`/auth/password` vs `/auth/login`) | Keep `/auth/password` (body: password + code) |
-| Q24 🟡 | **CSRF header name** | `X-CSRF-Token`; double-submit or a server-stored token tied to the session |
+| Q23 ✅ | **Password + code endpoint naming** (`/auth/password` vs `/auth/login`) | `/auth/password` (body: email + password + code, D36) |
+| Q24 ✅ | **CSRF header name** | `X-CSRF-Token`. The server calculates the value from the session token (HMAC with a fixed name) and stores nothing (D36) |
 | Q25 🟡 | **Argon2id parallelism in the browser** | `p = 1` (WASM is single-threaded); store the params with the vault so they can change |
 
 ## C. External risks (verify before relying on them)
