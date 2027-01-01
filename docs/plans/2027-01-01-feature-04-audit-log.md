@@ -165,8 +165,8 @@ def first_broken(entries: Sequence[Entry], before: Link) -> int | None: ...
 **Files:** `docs/spec/` 02 (§6 and §10), 04, 06, 07, 10, 12, `docs/handover.md`; `api/tests/try_it.py`, `api/tests/integration/test_try_it.py`
 
 - [x] **Step 1:** D37 at the end of `10-decisions.md`: the decisions of section 1, the calls of section 8, the limit, and what it changes in D17. Correct the places that say something else (`bigserial`, the list of actors, `audit/` in the layout, "walks the chain"). In `handover.md`, delete the gap of feature 4. New gaps: **5** `alert_delivery` points to `seq`. **6** fills `ip` and `country`, adds the search, and writes one entry for each address in a period of time, for every reason to block. **8** fills `device`. **12 and 16** add the groups `files` and `sharing`. **17** the check names only the first break, so a broken log stays broken. Commit.
-- [ ] **Step 2: Test first.** In a real terminal (`pty`): start `try_it.py 3`, send one Ctrl+C while it waits for the password, and once more while it waits for the code. Each time: it ends within 3 seconds, says "Stopped", the exit code is 1, no traceback, and the terminal shows typed letters again. See it fail: today it needs two.
-- [ ] **Step 3:** `main()` sets its own handler for Ctrl+C before `asyncio.run`. See it pass, commit.
+- [x] **Step 2: Test first.** In a real terminal (`pty`): start `try_it.py 3`, send one Ctrl+C while it waits for the password, and once more while it waits for the code. Each time: it ends within 3 seconds, says "Stopped", the exit code is 1, no traceback, and the terminal shows typed letters again. See it fail: today it needs two.
+- [x] **Step 3:** `main()` sets its own handler for Ctrl+C before `asyncio.run`. See it pass, commit.
 
 ### Task 2: The chain
 

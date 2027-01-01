@@ -6,6 +6,7 @@ It works as often as you like. What it writes goes only into the test database.
 """
 
 import asyncio
+import signal
 import sys
 import tempfile
 import urllib.request
@@ -169,5 +170,12 @@ def main(arguments: list[str]) -> int:
         return 1
 
 
+def stop_now(*_: object) -> None:
+    raise KeyboardInterrupt
+
+
 if __name__ == "__main__":
+    # With Python's own handler, asyncio takes over: it only notes the first Ctrl+C, and the script goes on
+    # waiting for the keyboard. It leaves a handler of ours alone, so the first one is enough
+    signal.signal(signal.SIGINT, stop_now)
     sys.exit(main(sys.argv[1:]))
