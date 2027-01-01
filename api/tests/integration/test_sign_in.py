@@ -8,7 +8,18 @@ from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, NO_APP_CODES, PASSWORD, SETTINGS, Sql, get
 from pydantic import SecretStr
-from signing_in import DONE, NEW_PASSWORD, NO, counted, is_in, reasons, sign_in
+from signing_in import (
+    DONE,
+    NEW_PASSWORD,
+    NO,
+    at_the_same_moment,
+    counted,
+    is_in,
+    is_signed_out,
+    reasons,
+    sign_in,
+)
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from enclave import db
 from enclave.main import create_app
@@ -134,7 +145,7 @@ async def test_the_third_wrong_code_in_a_row_ends_everything(
     assert await is_in(desktop) and await is_in(tablet)
     assert await sign_in(Browser(app), phone.wrong_code()) == NO
     assert await counted(sql) == (3, True)
-    assert not await is_in(desktop) and not await is_in(tablet)
+    assert await is_signed_out(desktop) and await is_signed_out(tablet)
 
 
 async def test_a_complete_sign_in_begins_the_count_again(app: FastAPI, phone: Phone, sql: Sql) -> None:
@@ -163,7 +174,7 @@ async def test_a_used_code_counts_too(app: FastAPI, phone: Phone, sql: Sql) -> N
     for _ in range(3):
         assert await sign_in(Browser(app), code) == NO
     assert await counted(sql) == (3, True)
-    assert not await is_in(browser)
+    assert await is_signed_out(browser)
 
 
 async def test_after_it_the_old_password_opens_only_the_new_one_and_a_thief_can_not_end_that(
@@ -179,7 +190,7 @@ async def test_after_it_the_old_password_opens_only_the_new_one_and_a_thief_can_
     assert (answer.status_code, answer.json()) == (403, {"code": "new_password_needed"})
     # Signing in alone does not end the alarm
     assert await sign_in(Browser(app), phone.next_code()) == NEW_PASSWORD
-    assert (await counted(sql))[1] is True
+    assert await counted(sql) == (13, True)
 
 
 # At the same moment
@@ -196,21 +207,23 @@ async def test_a_double_click_signs_in_once_and_the_session_stays(
 
 
 async def test_the_same_code_five_times_at_once_lets_only_one_in(
-    app: FastAPI, phone: Phone, sql: Sql
+    app: FastAPI, phone: Phone, sql: Sql, migrator: AsyncEngine
 ) -> None:
     code = phone.code()
-    answers = await asyncio.gather(*(sign_in(Browser(app), code) for _ in range(5)))
+    answers = await at_the_same_moment(migrator, *(sign_in(Browser(app), code) for _ in range(5)))
     assert answers.count(DONE) == 1 and answers.count(NO) == 4
     assert sorted(await reasons(sql), key=str) == [None, *["used_code"] * 4]
     assert len(await sql("SELECT * FROM session")) == 1
 
 
-async def test_three_wrong_codes_at_once_are_three(app: FastAPI, phone: Phone, sql: Sql) -> None:
+async def test_three_wrong_codes_at_once_are_three(
+    app: FastAPI, phone: Phone, sql: Sql, migrator: AsyncEngine
+) -> None:
     browser = Browser(app)
     await sign_in(browser, phone.code())
-    await asyncio.gather(*(sign_in(Browser(app), phone.wrong_code()) for _ in range(3)))
+    await at_the_same_moment(migrator, *(sign_in(Browser(app), phone.wrong_code()) for _ in range(3)))
     assert await counted(sql) == (3, True)
-    assert not await is_in(browser)
+    assert await is_signed_out(browser)
 
 
 async def test_the_old_password_is_worth_nothing_as_soon_as_a_new_one_is_saved(

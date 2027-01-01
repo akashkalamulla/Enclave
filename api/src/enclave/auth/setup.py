@@ -7,11 +7,12 @@ from sqlalchemy.dialects.postgresql import insert as insert_or_replace
 
 from enclave.auth import recovery, totp
 from enclave.auth.fields import AppCode, Email, Input, NewPassword
-from enclave.auth.parts import ServerParts
+from enclave.auth.parts import Parts, ServerParts
 from enclave.auth.recovery import RecoveryCode
 from enclave.auth.sessions import (
     AuthMethod,
     SettingUp,
+    SignedOut,
     check_still_signed_in,
     end_all_sessions,
     start_session,
@@ -52,15 +53,14 @@ class RecoveryCodes(BaseModel):
 @router.get("/setup")
 async def setup_state(parts: ServerParts) -> SetupState:
     """So the page knows if it shows the setup or the sign-in."""
-    owner = await read_owner(parts.sessions)
-    return SetupState(open=owner is None or owner.setup_finished_at is None)
+    return SetupState(open=await _is_open(parts))
 
 
 @router.post("/setup", status_code=201, responses=may_answer(409, 422, 503))
 async def start_setup(body: NewOwner, parts: ServerParts, session: DbSession, response: Response) -> None:
     """Make the owner. Started again before the first code, it replaces the unfinished one."""
     # Only to save the slow calculation. The command below is the one that decides
-    if not (await setup_state(parts)).open:
+    if not await _is_open(parts):
         raise Denied(409, "setup_closed")
     fresh = {
         "email": body.email,
@@ -99,7 +99,7 @@ async def new_app(visitor: SettingUp, parts: ServerParts, session: DbSession) ->
     )
     await check_still_signed_in(session, visitor)
     if email is None:
-        raise Denied(409, "setup_closed")
+        raise SignedOut
     return NewApp(address=totp.setup_address(key, email), key=key)
 
 
@@ -132,3 +132,8 @@ async def confirm_app(
     await end_all_sessions(session)
     await start_session(session, response, AuthMethod.APP_CODE)
     return RecoveryCodes(recovery_codes=list(codes))
+
+
+async def _is_open(parts: Parts) -> bool:
+    owner = await read_owner(parts.sessions)
+    return owner is None or owner.setup_finished_at is None

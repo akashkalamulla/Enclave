@@ -1,12 +1,22 @@
-import asyncio
-
 import pytest
 from browser import Browser
 from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, PASSWORD, Sql
 from pydantic import SecretStr
-from signing_in import DONE, NO, Answer, counted, is_in, reasons, recover, sign_in
+from signing_in import (
+    DONE,
+    NO,
+    Answer,
+    at_the_same_moment,
+    counted,
+    is_in,
+    is_signed_out,
+    reasons,
+    recover,
+    sign_in,
+)
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from enclave.server_key import ServerKey
 
@@ -81,15 +91,17 @@ async def test_wrong_codes_of_both_kinds_are_counted_together(
     assert await is_in(browser)
     assert await recover(Browser(app), recovery_codes[0]) == NO
     assert await counted(sql) == (3, True)
-    assert not await is_in(browser)
+    assert await is_signed_out(browser)
     assert await reasons(sql) == [None, "wrong_code", "wrong_code", "used_code"]
     assert await recover(browser, recovery_codes[1]) == in_with(8, "new_password")
 
 
 async def test_the_same_code_five_times_at_once_lets_only_one_in(
-    app: FastAPI, recovery_codes: list[str], sql: Sql
+    app: FastAPI, recovery_codes: list[str], sql: Sql, migrator: AsyncEngine
 ) -> None:
-    answers = await asyncio.gather(*(recover(Browser(app), recovery_codes[0]) for _ in range(5)))
+    answers = await at_the_same_moment(
+        migrator, *(recover(Browser(app), recovery_codes[0]) for _ in range(5))
+    )
     assert answers.count(in_with(9)) == 1 and answers.count(NO) == 4
     assert sorted(await reasons(sql), key=str) == [None, *["used_code"] * 4]
     assert await sql("SELECT count(*) FROM recovery_code WHERE used_at IS NOT NULL") == [(1,)]

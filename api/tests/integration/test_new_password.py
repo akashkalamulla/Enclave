@@ -6,7 +6,7 @@ from fakes.passwords import Interrupted
 from fakes.phone import Phone
 from fastapi import FastAPI
 from helpers import PASSWORD, Sql
-from signing_in import DONE, NEW_PASSWORD, NO, Answer, counted, is_in, recover, sign_in
+from signing_in import DONE, NEW_PASSWORD, NO, Answer, counted, is_in, is_signed_out, recover, sign_in
 
 NEW = "another test password"
 SIGNED_OUT: Answer = (401, {"code": "signed_out"})
@@ -93,6 +93,16 @@ async def test_who_is_signed_out_in_the_middle_changes_nothing(
     assert await sql("SELECT * FROM owner") == before
 
 
+@pytest.mark.parametrize("change", ["password_hash = '$argon2id$another'", "must_change_password = false"])
+async def test_it_saves_nothing_when_the_owner_changes_in_the_middle(
+    change: str, app: FastAPI, choosing: Browser, sql: Sql
+) -> None:
+    app.state.passwords = Interrupted(lambda: sql(f"UPDATE owner SET {change}"))
+    assert await choose(choosing, NEW) == SIGNED_OUT
+    # Saving a new password would also set this to 0
+    assert await sql("SELECT wrong_codes FROM owner") == [(3,)]
+
+
 async def test_after_it_three_wrong_codes_fire_again(
     app: FastAPI, phone: Phone, choosing: Browser, sql: Sql
 ) -> None:
@@ -101,7 +111,7 @@ async def test_after_it_three_wrong_codes_fire_again(
         assert await is_in(choosing)
         assert await sign_in(Browser(app), phone.wrong_code(), password=NEW) == NO
     assert await counted(sql) == (3, True)
-    assert not await is_in(choosing)
+    assert await is_signed_out(choosing)
 
 
 @pytest.mark.parametrize("password", ["", "eleven-sign", "p" * 201, "half a letter \ud800"])

@@ -30,15 +30,17 @@ For everybody who plans or builds a feature.
 
 These are not in `spec/11-open-questions.md`.
 
-- **4:** the audit log has to know eight places of feature 3, each in the same transaction: setup started, authenticator on, signed in, sign-in refused, tripwire, recovery code used, password changed, signed out.
+- **4:** the audit log has to know eight places of feature 3, each in the same transaction: setup started and authenticator on (`auth/setup.py`), signed in, sign-in refused, tripwire and recovery code used (all four in `_decide` in `auth/sign_in.py`), password changed (`auth/new_password.py`), signed out (`auth/sessions.py`).
 - **6, a limit for the whole account** (decided by the owner on 2027-01-01). Until it is built, somebody with the email and the password can guess codes for hours, also after the tripwire, and a lucky guess could set a new password.
   - After too many wrong codes, codes **from the app** are refused for a while, **from every address**. A limit for one address is not enough, because a thief can use many.
   - A recovery code still works in that time, and later a passkey too, because nobody can guess those. So a thief can't guess for hours, and can't lock the owner out either.
   - For the builder: the answer stays the same general "no". A special answer would tell the thief that the password is right.
   - **It must be in production before anything other than the owner's PC can reach Enclave, and before Enclave holds real files.**
+- **6, the whole request has no longest size yet.** Each typed text has one, but the server first reads the whole request into its memory. So one huge request can fill it, also without a sign-in. It needs a limit for every route (413), and the routes for the pieces of a file (feature 12) a larger one of their own. **It must be there at the same time as the limit for the whole account.**
+- **6:** anybody can fill the waiting line for passwords (2 at work, 20 in line). Then the owner gets `503 busy` too. The limit for one address must come before the calculation.
 - **6:** nobody deletes old rows of `login_attempt` and `session` yet. "8 of 10 left" on the Security page needs a field in `GET /security`.
 - **7:** these wait for step-up: a new or removed authenticator, 10 new recovery codes, a normal change of the password. Until then, who loses the phone has only the recovery codes, and who closes the page before the codes are saved has none. Removing the authenticator must never open `POST /setup` again: that is why `setup_finished_at` is a column of its own. And a passkey of an unfinished owner must go away when the setup starts again.
-- **8:** a recovery code always needs the password, also after a sign-in with a passkey. No feature in the build plan makes `DELETE /sessions/{id}` and `POST /sessions/revoke-others` ("Sign out" and "Sign out other devices").
+- **8:** a recovery code always needs the password, also after a sign-in with a passkey. Who signs in again in the same browser leaves the old session open for up to 30 minutes, so the list of devices shows this browser twice. No feature in the build plan makes `DELETE /sessions/{id}` and `POST /sessions/revoke-others` ("Sign out" and "Sign out other devices").
 - **3 and 16:** the page for the receiver of a share must show the file name before the password, but the API gives it only after the unlock.
 - **8:** a session cookie can't be set over a WebSocket. It needs an HTTP route "complete sign-in" and a token for the time before the session. A bug inside a WebSocket gets no code like `E-7Q4K` yet, because `AnswerMiddleware` handles only HTTP.
 - **8, the screens:** ESLint refuses `caches`, so the service worker needs an exception.

@@ -10,6 +10,8 @@ from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, NO_APP_CODES, PASSWORD, Sql
 from pydantic import SecretStr
+from signing_in import at_the_same_moment
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from enclave.server_key import ServerKey
 
@@ -191,6 +193,18 @@ async def test_a_new_key_while_an_old_code_is_confirmed(app: FastAPI, clock: Clo
     assert await confirm(browser, phone.code()) == WRONG
     assert await is_open(app)
     assert await sql("SELECT * FROM recovery_code") == []
+
+
+@pytest.mark.parametrize(
+    "meanwhile", ["UPDATE session SET revoked_at = now()", "UPDATE owner SET setup_finished_at = now()"]
+)
+async def test_a_new_key_is_refused_when_the_setup_ends_or_starts_again_just_then(
+    meanwhile: str, app: FastAPI, sql: Sql, migrator: AsyncEngine
+) -> None:
+    browser = await started(app)
+    (answer,) = await at_the_same_moment(migrator, browser.post("/security/totp"), meanwhile=meanwhile)
+    assert (answer.status_code, answer.json()) == SIGNED_OUT
+    assert await sql("SELECT totp_secret_enc FROM owner") == [(None,)]
 
 
 async def test_the_same_code_twice_at_the_same_moment_makes_one_set_of_codes(

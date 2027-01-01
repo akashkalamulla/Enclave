@@ -1,9 +1,13 @@
 """Steps that the tests of signing in share."""
 
+import asyncio
+from collections.abc import Coroutine
 from typing import Any
 
 from browser import Browser
 from helpers import EMAIL, PASSWORD, Sql
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 # The status and the body
 type Answer = tuple[int, dict[str, Any]]
@@ -31,6 +35,11 @@ async def is_in(browser: Browser) -> bool:
     return (await browser.get("/sessions")).status_code == 200
 
 
+async def is_signed_out(browser: Browser) -> bool:
+    """More than "not in": after the tripwire an open session gets a 403 here, and can set a new password."""
+    return (await browser.get("/sessions")).status_code == 401
+
+
 async def counted(sql: Sql) -> tuple[int, bool]:
     """The wrong codes in a row, and if the tripwire has fired."""
     ((wrong_codes, must_change),) = await sql("SELECT wrong_codes, must_change_password FROM owner")
@@ -40,3 +49,27 @@ async def counted(sql: Sql) -> tuple[int, bool]:
 async def reasons(sql: Sql) -> list[str | None]:
     """Why each try was refused, the oldest first. None: it was not."""
     return [row[0] for row in await sql("SELECT reason FROM login_attempt ORDER BY created_at")]
+
+
+async def at_the_same_moment[T](
+    migrator: AsyncEngine, *requests: Coroutine[Any, Any, T], meanwhile: str | None = None
+) -> list[T]:
+    """Send these requests, and let them all wait for the row of the owner. Then they go on together.
+
+    `meanwhile` is a command of somebody else, just before that. Without the waiting, the requests
+    would meet only by luck, and a missing lock would stay hidden on most days.
+    """
+    async with migrator.begin() as somebody_else:
+        await somebody_else.execute(text("SELECT 1 FROM owner FOR UPDATE"))
+        sent = [asyncio.create_task(request) for request in requests]
+        async with asyncio.timeout(10):
+            # PostgreSQL calls nobody when a request begins to wait, so we have to ask again and again
+            while await _waiting(somebody_else) < len(sent):  # noqa: ASYNC110
+                await asyncio.sleep(0.01)
+        if meanwhile:
+            await somebody_else.execute(text(meanwhile))
+    return await asyncio.gather(*sent)
+
+
+async def _waiting(connection: AsyncConnection) -> int:
+    return await connection.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted")) or 0
