@@ -225,8 +225,8 @@ def first_broken(entries: Sequence[Entry], before: Link) -> int | None: ...
 
 **Files:** `api/tests/tries/audit.py` (new), `try_it.py`, `README.md`, `api/tests/integration/test_try_audit.py` (new)
 
-- [ ] **Step 1: Tests first.** With made-up hands: exit 0 twice in a row, and "WRONG" nowhere. With a check that always says "fine": the script says WRONG. Without a keyboard, step 5 is left out with a clear sentence. The printed commands have no double quote inside the SQL, and the first one is `cd C:\Enclave`. `enclave` is the same as before.
-- [ ] **Step 2:** Write the five steps of section 6, see them pass, run it in a real terminal, paste the printed commands into a real Windows PowerShell, commit.
+- [x] **Step 1: Tests first.** With made-up hands: exit 0 twice in a row, and "WRONG" nowhere. With a check that always says "fine": the script says WRONG. Without a keyboard, step 5 is left out with a clear sentence. The printed commands have no double quote inside the SQL, and the first one is `cd C:\Enclave`. `enclave` is the same as before.
+- [x] **Step 2:** Write the five steps of section 6, see them pass, run it in a real terminal, paste the printed commands into a real Windows PowerShell, commit.
 
 ### Task 8: Review, checks, note
 

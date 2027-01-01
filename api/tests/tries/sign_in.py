@@ -11,13 +11,12 @@ import segno
 from browser import Browser
 from fakes.phone import App
 from sqlalchemy import text
-from tries.looking import connected, fingerprint_of_enclave
+from tries.looking import TEST_DATABASE, Enclave, connected
 from tries.report import Report, Step
 from tries.server import running_server
 
 EMAIL = "test@example.com"
 CLOCK: Callable[[], float] = time.time
-TEST_DATABASE = f"docker compose exec postgres psql -U enclave -d {database.NAME} -c"
 
 
 class Hands:
@@ -39,21 +38,6 @@ class Hands:
 def steps() -> list[Step]:
     enclave = Enclave()
     return [enclave.remember, everything_about_signing_in, enclave.compare, look_yourself]
-
-
-class Enclave:
-    """The owner's own database "enclave". Nothing here may change it."""
-
-    def __init__(self) -> None:
-        self._before: dict[str, str] = {}
-
-    async def remember(self, report: Report) -> None:
-        self._before = await fingerprint_of_enclave()
-
-    async def compare(self, report: Report) -> None:
-        report.step('I look at your own database "enclave" again.')
-        now = await fingerprint_of_enclave()
-        report.came_out(now == self._before, "Every table is the same as before")
 
 
 async def everything_about_signing_in(report: Report) -> None:
