@@ -192,10 +192,10 @@ Format 1: `0x01`, nonce (12), the locked data key (48), nonce (12), the locked s
 
 **Produces:** `new_key() -> str`, `setup_address(key: str, email: str) -> str`, `accepted_step(key: str, code: str, now: float, last_step: int | None) -> int | None`
 
-- [ ] **Step 1: Explain** how a code is made from the secret and the clock.
-- [ ] **Step 2: Tests first.** The examples of RFC 6238: key `12345678901234567890`, second 59 is `287082`, second 1111111109 is `081804`. This, the last and the next 30 seconds: the number of that step. Two steps away: `None`. The same step again, and an older one than the last used: `None`. A code with zeros in front.
-- [ ] **Step 3: The owner's piece.** Leave `TODO(human)` with a hint in `accepted_step`, and stop here.
-- [ ] **Step 4:** See them pass, commit.
+- [x] **Step 1: Explain** how a code is made from the secret and the clock.
+- [x] **Step 2: Tests first.** The examples of RFC 6238: key `12345678901234567890`, second 59 is `287082`, second 1111111109 is `081804`. This, the last and the next 30 seconds: the number of that step. Two steps away: `None`. The same step again, and an older one than the last used: `None`. A code with zeros in front.
+- [x] **Step 3: The owner's piece.** Leave `TODO(human)` with a hint in `accepted_step`, and stop here.
+- [x] **Step 4:** See them pass, commit.
 
 ### Task 5: The tables and their rights
 
