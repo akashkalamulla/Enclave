@@ -54,13 +54,17 @@ Everything that matters for your safety leaves one entry: a sign-in, a refused s
 | A file name or an email address gets in, and can never be removed | Plain text is refused while the server runs. The error does not repeat the text |
 | The third wrong code takes longer, and a thief learns that the password was right | It is one entry like every other "no", only with another word. Measured: 84 to 87 ms for each "no" with the app, 146 to 147 ms with a recovery code |
 | An action happens without an entry | Both are saved together. Tested for each place, by breaking the log just before |
-| Somebody changed the log so that the page breaks | The page opens also with nonsense in an entry |
+| Somebody changed the log so that the page breaks | With most nonsense in an entry the page still opens, because its words are plain texts there. Not with all of it: see the known limits |
 
 **The known limits**
 
 - **Who controls the whole database can calculate the whole chain again,** with a new `audit_head`. Only the signed weekly copy of feature 17 will show that.
 - The check names only the first break. A broken log stays broken.
-- Somebody who writes an impossible time into an entry (the year 20000) makes the check answer with an error and not with a number. It never says "fine".
+- **Some nonsense in an entry gives an error 500 and no answer.** The check never says "fine" then. Known so far:
+  - **An impossible time** (the year 20000, or before Christ), and **a number with 5,000 digits** in the details. `GET /audit` answers with the error as long as this entry is on that page. It also does when the entry is the first one of the next page, because the server reads one more than it shows. The check answers with the error too, and names no number.
+  - **300 lists inside each other** in the details. Only the page with this entry gives the error. The check names the entry.
+  - **The time `infinity`.** The page opens, and only the check gives the error.
+  - All other pages still open: `before` with the number of this entry shows the older ones.
 - Until feature 6, everybody who can reach the sign-in can make the log longer. Today that is only your PC.
 
 ## How to test it by hand
@@ -94,7 +98,7 @@ The review of the branch was done by the same Claude that wrote it.
 
 ## What is different from the plan
 
-- **The page also opens when somebody changed the log.** The plan did not think of it. So the words of an entry are plain texts in the answer.
+- **The page still opens after most changes by hand.** The plan did not think of it. So the words of an entry are plain texts in the answer. What still breaks the page is in the known limits above.
 - **An unknown name in the question is refused (422).** With `groups=blocked` instead of `group=blocked`, you would see the whole log and believe that it is filtered.
 - **`since` takes only the years 1970 to 9998.** At the very ends of the calendar, a time has no place in UTC, and that was an error 500.
 - **The second of two sign-outs at the same moment also hears "done".** That browser is signed out, and that is what it wanted. Only the entry is not there twice.
@@ -108,3 +112,4 @@ All of them are in `docs/handover.md`.
 - **Feature 6:** how long is the "period of time" for blocked requests, and what happens with an attacker who uses very many addresses?
 - **Feature 6** also fills IP and country, and adds the search. **Feature 8** fills the device. **Features 12 and 16** add the tabs for files and sharing.
 - **Feature 17** sends the signed copy every week. It must hold the newest number, and an error of the check counts as "broken".
+- **Feature 18** needs a way back when the log is so damaged that nobody can sign in any more.

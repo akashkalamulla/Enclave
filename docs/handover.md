@@ -61,6 +61,10 @@ These are not in `spec/11-open-questions.md`.
 - **17:** the check of the audit log names only the first break. So a broken log stays broken, and a second change later in it is not seen. The signed copy must also hold the newest number. And when the check answers with an error and not with a number, that counts as broken too: an impossible time in an entry does that.
 - **17:** the weekly full check downloads the whole pool. That can use up MEGA's download limit (see "Solve first" in feature 17 of `spec/07-build-plan.md`).
 - **18:** the backups leave out `secrets/`. Without `server_master_key` the codes of the authenticator app stop working, and only the recovery codes are left. Old backups keep keys that were deleted on purpose, because no rule says when a backup is deleted. The live Enclave must show open big updates and the end of repairs (D33) in `enclave status` and in its alerts. And GitHub stops weekly jobs in a public repository after 60 days without activity: then the log of D33 stands still, and nobody hears about it. The live phase needs an answer to that.
+- **18, a way back when the audit log takes no new entry** (decided by the owner on 2027-01-01). The log can be damaged so that no new entry can be written. For example, `audit_head` stands one number back, and then the next number is already taken. From then on every sign-in answers with an error 500, and the owner can't get in either. That is right, because nothing may happen without an entry. But there is no way back yet.
+  - Enclave needs a command on the server for this. It keeps the old entries, and it leaves an entry itself.
+  - **It must be there before Enclave holds real files.**
+  - Ask the owner about it before the plan.
 
 ## Good to know
 
