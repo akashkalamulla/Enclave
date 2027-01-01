@@ -50,8 +50,8 @@ select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "RUF"]
 known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
-# The passwords in the tests are only test data
-"tests/**" = ["S101", "S105", "S106"]
+# The passwords in the tests are only test data, and their SQL is made only from names in the tests
+"tests/**" = ["S101", "S105", "S106", "S608"]
 
 [tool.mypy]
 strict = true

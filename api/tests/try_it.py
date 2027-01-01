@@ -1,16 +1,15 @@
 """The owner tries a feature without a page (D31). Each step says in plain words what it does and what it saw.
 
-docker compose exec api python tests/try_it.py 2
+docker compose exec api python tests/try_it.py 3
 
-It works as often as you like. What it writes goes only into the test database, and is undone.
+It works as often as you like. What it writes goes only into the test database.
 """
 
 import asyncio
 import sys
 import tempfile
 import urllib.request
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Callable
 from json import load
 from pathlib import Path
 from urllib.error import HTTPError
@@ -18,40 +17,19 @@ from urllib.error import HTTPError
 import database
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from pydantic import SecretStr
 from sqlalchemy import func, insert, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import Executable
+from tries import sign_in
+from tries.looking import address_of_enclave, connected, owners_in_enclave
+from tries.report import Report, Step, run_all
 
-from enclave.config import SettingsError, load_settings, read_secrets
-from enclave.db import make_engine
+from enclave.config import SettingsError, load_settings
 from enclave.owner import Owner
 
 # The numbers that PostgreSQL gives its errors
 NOT_ALLOWED, ALREADY_THERE, AGAINST_A_RULE = "42501", "23505", "23514"
-
-
-class Report:
-    """What the owner reads."""
-
-    def __init__(self) -> None:
-        self.wrong = 0
-        self._steps = 0
-
-    def step(self, title: str) -> None:
-        self._steps += 1
-        print(f"\n{self._steps}. {title}")
-
-    def came_out(self, good: bool, words: str) -> None:
-        self.wrong += not good
-        print(f"   {' ok  ' if good else 'WRONG'} {words}")
-
-    def say(self, words: str) -> None:
-        print(f"         {words}")
-
-
-type Step = Callable[[Report], Awaitable[None]]
 
 
 # Feature 2: the database
@@ -135,18 +113,20 @@ async def look_yourself(report: Report) -> None:
     )
 
 
-FEATURES: dict[str, tuple[str, list[Step]]] = {
-    "2": (
-        "Database",
-        [
-            server_is_healthy,
-            tables_are_up_to_date,
-            server_can_not_change_a_table,
-            there_is_only_one_owner,
-            no_start_without_a_secret_file,
-            look_yourself,
-        ],
-    ),
+def steps_of_the_database() -> list[Step]:
+    return [
+        server_is_healthy,
+        tables_are_up_to_date,
+        server_can_not_change_a_table,
+        there_is_only_one_owner,
+        no_start_without_a_secret_file,
+        look_yourself,
+    ]
+
+
+FEATURES: dict[str, tuple[str, Callable[[], list[Step]]]] = {
+    "2": ("Database", steps_of_the_database),
+    "3": ("Password and code", sign_in.steps),
 }
 
 
@@ -159,25 +139,6 @@ def ask_the_server() -> str:
             return str(load(answer)["status"])
     except HTTPError as answer:
         return str(load(answer)["status"])
-
-
-def address_of_enclave(secret: str) -> SecretStr:
-    return read_secrets(secret)[secret]
-
-
-async def owners_in_enclave() -> int:
-    async with connected(address_of_enclave("db_app_url")) as connection:
-        return await connection.scalar(select(func.count()).select_from(Owner)) or 0
-
-
-@asynccontextmanager
-async def connected(address: SecretStr) -> AsyncIterator[AsyncConnection]:
-    """One connection. Nothing that is written with it is ever saved."""
-    engine = make_engine(address)
-    async with engine.connect() as connection:
-        yield connection
-        await connection.rollback()
-    await engine.dispose()
 
 
 async def try_and_undo(connection: AsyncConnection, command: Executable) -> tuple[str | None, str]:
@@ -193,20 +154,6 @@ async def try_and_undo(connection: AsyncConnection, command: Executable) -> tupl
     return None, "the database did it"
 
 
-async def _all_steps(steps: list[Step]) -> int:
-    report = Report()
-    for step in steps:
-        try:
-            await step(report)
-        except Exception as error:
-            report.came_out(False, f"It broke: {type(error).__name__}: {error}".splitlines()[0])
-    if report.wrong:
-        print(f"\n{report.wrong} {'thing' if report.wrong == 1 else 'things'} came out wrong.")
-    else:
-        print("\nEverything came out as it should.")
-    return report.wrong
-
-
 def main(arguments: list[str]) -> int:
     if len(arguments) != 1 or arguments[0] not in FEATURES:
         print("You can try:")
@@ -215,7 +162,11 @@ def main(arguments: list[str]) -> int:
         return 1
     name, steps = FEATURES[arguments[0]]
     print(f"Feature {arguments[0]}: {name}")
-    return min(asyncio.run(_all_steps(steps)), 1)
+    try:
+        return min(asyncio.run(run_all(steps())), 1)
+    except KeyboardInterrupt:
+        print("\n\nStopped. Nothing is left running. Start again when you like.")
+        return 1
 
 
 if __name__ == "__main__":

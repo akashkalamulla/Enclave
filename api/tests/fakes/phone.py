@@ -1,6 +1,7 @@
 """A phone with an authenticator app, and the clock that it shares with the server."""
 
 import time
+from collections.abc import Callable
 
 import pyotp
 
@@ -19,24 +20,33 @@ class Clock:
         self.seconds += seconds
 
 
-class Phone:
-    def __init__(self, key: str, clock: Clock) -> None:
+class App:
+    """An authenticator app. It works with every clock, also with a real one."""
+
+    def __init__(self, key: str, clock: Callable[[], float]) -> None:
         self._app = pyotp.TOTP(key)
         self._clock = clock
 
-    def code(self) -> str:
-        """What the app shows now. A test that needs the next one moves the clock."""
-        return self._app.at(int(self._clock()))
-
-    def next_code(self) -> str:
-        """Wait until a new one appears."""
-        self._clock.forward(30)
-        return self.code()
+    def code(self, later: int = 0) -> str:
+        """What the app shows now, or that many seconds later."""
+        return self._app.at(int(self._clock()) + later)
 
     def wrong_code(self) -> str:
-        """Six digits that are wrong now, and one step before and after."""
-        now = int(self._clock())
-        good = {self._app.at(now + seconds) for seconds in (-60, -30, 0, 30, 60)}
+        """Six digits that are wrong now, and also a minute before and after."""
+        good = {self.code(later) for later in (-60, -30, 0, 30, 60)}
         return next(
             code for code in ("000000", "111111", "222222", "333333", "444444", "555555") if code not in good
         )
+
+
+class Phone(App):
+    """It has the clock of the test, so it can wait without waiting."""
+
+    def __init__(self, key: str, clock: Clock) -> None:
+        super().__init__(key, clock)
+        self._hands = clock
+
+    def next_code(self) -> str:
+        """Wait until a new one appears."""
+        self._hands.forward(30)
+        return self.code()

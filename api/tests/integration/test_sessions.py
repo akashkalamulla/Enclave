@@ -34,7 +34,7 @@ async def signed_in(app: FastAPI) -> Browser:
 
 async def everything_in_the_database(sql: Sql) -> str:
     tables = await sql("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
-    rows = [row for (table,) in tables for row in await sql(f'SELECT t::text FROM "{table}" AS t')]  # noqa: S608
+    rows = [row for (table,) in tables for row in await sql(f'SELECT t::text FROM "{table}" AS t')]
     return "\n".join(row[0] for row in rows)
 
 

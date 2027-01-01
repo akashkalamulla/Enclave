@@ -248,8 +248,8 @@ Format 1: `0x01`, nonce (12), the locked data key (48), nonce (12), the locked s
 
 **Files:** `api/tests/try_it.py`, `api/tests/tries/report.py`, `api/tests/tries/sign_in.py` (new), `api/tests/integration/test_try_it.py`, `api/pyproject.toml`, `README.md`
 
-- [ ] **Step 1: Tests first.** With a made-up phone that calculates the codes: it runs twice, ends with 0, and `enclave` is the same before and after. A wrong answer in the middle is shown as `WRONG`. A mistyped code at the setup: it asks again.
-- [ ] **Step 2:** The steps of section 6. The wrong codes come from the script, and it makes sure that they are really wrong. Commit.
+- [x] **Step 1: Tests first.** With a made-up phone that calculates the codes: it runs twice, ends with 0, and `enclave` is the same before and after. A wrong answer in the middle is shown as `WRONG`. A mistyped code at the setup: it asks again.
+- [x] **Step 2:** The steps of section 6. The wrong codes come from the script, and it makes sure that they are really wrong. Commit.
 
 ### Task 11: Review, checks, note
 
