@@ -195,9 +195,9 @@ def first_broken(entries: Sequence[Entry], before: Link) -> int | None: ...
 
 **Produces:** `Kind`, `Group`, `Result`, `Actor` (`StrEnum`), `async record_event(session: AsyncSession, kind: Kind, actor: Actor, **details: StrEnum | int | bool | UUID) -> None`
 
-- [ ] **Step 1: Tests first.** Three entries: numbers 1 to 3, the chain fits, `audit_head` is the third. An undone request in between leaves no gap. 50 at the same moment, 10 of them undone: 40 entries, no gap, the chain fits. What comes back from the database has the same hash, also with a database in another time zone. Every `Kind` has a group and a result. A plain text in the details is refused while the server runs, also inside a list, and so is a comma number: an error, and nothing is saved. A `StrEnum`, a number, yes or no and an id are fine. Without the row in `audit_head`: an error, and nothing is saved.
-- [ ] **Step 2: The rule "always last".** The fixture `app` watches every transaction: after the lock on `audit_head`, only commands for the log may follow. A test shows that it notices a wrong order.
-- [ ] **Step 3:** Write it, see them pass, commit.
+- [x] **Step 1: Tests first.** Three entries: numbers 1 to 3, the chain fits, `audit_head` is the third. An undone request in between leaves no gap. 50 at the same moment, 10 of them undone: 40 entries, no gap, the chain fits. What comes back from the database has the same hash, also with a database in another time zone. Every `Kind` has a group and a result. A plain text in the details is refused while the server runs, also inside a list, and so is a comma number: an error, and nothing is saved. A `StrEnum`, a number, yes or no and an id are fine. Without the row in `audit_head`: an error, and nothing is saved.
+- [x] **Step 2: The rule "always last".** The fixture `app` watches every transaction: after the lock on `audit_head`, only commands for the log may follow. A test shows that it notices a wrong order.
+- [x] **Step 3:** Write it, see them pass, commit.
 
 ### Task 5: The places of feature 3
 
