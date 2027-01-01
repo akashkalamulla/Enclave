@@ -2,7 +2,7 @@
 
 A private vault for your files, stored on your own cloud accounts. Only your browser can read them.
 
-**Now:** feature 1 of 18 is finished, and the backend of feature 2. Next comes the backend of the other features, then their screens: [`docs/plans/backend.md`](docs/plans/backend.md). The whole spec is in [`docs/spec/`](docs/spec/00-README.md). Enclave is not ready for real files yet.
+**Now:** feature 1 of 18 is finished, and the backend of features 2 to 5. Next comes the backend of the other features, then their screens: [`docs/plans/backend.md`](docs/plans/backend.md). The whole spec is in [`docs/spec/`](docs/spec/00-README.md). Enclave is not ready for real files yet.
 
 ## First start
 

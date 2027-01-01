@@ -28,7 +28,7 @@ Each box is one branch from the newest `dev`, with its own plan and its own test
   Done when the command signs in with the password and a code from the owner's real authenticator app, and refuses a wrong code, a used code and the password alone.
 - [x] **4 · Audit log** · `backend/04-audit-log`
   Done when the owner changes one row by hand in `psql`, and the check names exactly this row.
-- [ ] **5 · Worker and alerts** · `backend/05-worker-and-alerts`
+- [x] **5 · Worker and alerts** · `backend/05-worker-and-alerts`
   Done when a failed sign-in puts an email into the test mailbox and sends a live message over the WebSocket.
 - [ ] **6 · Lockouts** · `backend/06-lockouts`
   Done when five wrong passwords lock the sign-in for this address and send an alert.

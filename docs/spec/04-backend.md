@@ -362,7 +362,7 @@ The full rules, with every special case and the reasons, are in `docs/2026-12-28
 | `refresh_blocklists` | Daily | Update the GeoLite2 database and the Tor exit list |
 | `sign_audit` | Weekly | Sign the newest audit hash (Ed25519) and email it |
 | `clean_uploads` | Hourly | Remove unfinished uploads older than 24 hours and their spool files |
-| `deliver_alerts` | When an alert was saved (Redis says "look now"), and every 5 seconds | Send everything that waits and is due. Wrong sign-ins are collected. Try again after 1, 2, 5, 10, then every 15 minutes; record delivery (D38) |
+| `deliver_alerts` | After each new entry in the log (Redis says "look now"), and every 5 seconds | Send everything that waits and is due. Wrong sign-ins are collected. Try again after 1, 2, 5, 10, then every 15 minutes; record delivery (D38) |
 | `look_for_left_jobs` | Every minute | Put an empty job into the queue. Only then the broker looks for jobs that a killed worker left behind |
 | `daily_digest` **(proposed)** | 08:00 owner time, if enabled | Summary email |
 
@@ -370,7 +370,7 @@ At most 2 storage jobs run at once. Uploads come first, then repairs, then other
 
 **Timed jobs** (D38). The worker has a clock, and the table `timed_job` remembers each last run. So a job that was missed runs once when the PC is back. The database decides who starts a job. While it works, its row says "running until", and this time moves on. When the worker is killed, that time ends and the job starts again. Each job has a longest time. A job that failed is tried again after 5, 15, then every 60 minutes, and the second failure in a row makes one alert.
 
-**Jobs in the queue** come with `RedisStreamBroker`, without a result store (it would read pickle). A job that takes longer than 2 minutes could start a second time. So long work first asks the database who may do it, like a timed job.
+**Jobs in the queue** come with `RedisStreamBroker`, without a result store (it would read pickle). A job is stopped after 100 seconds, because after 120 it would start a second time next to itself. When it fails, it does not come again: what is still to do stands in the database. So long work is cut into short jobs, or it runs as a timed job.
 
 ## 7. Alerts and audit implementation
 
@@ -420,13 +420,14 @@ api/
 │   ├── alert_tables.py   # the tables of the alerts. Not in alerts/, because events.py writes them
 │   ├── jobs.py           # which jobs exist, when each ran, and how often it failed in a row
 │   ├── waits.py          # how long something waits before its next try, also when the clock was wrong
+│   ├── mail_address.py   # what counts as one email address. The setup and the sending ask the same function
 │   ├── news.py           # after the saving: tell the worker and the open pages
 │   ├── queue.py          # jobs for the worker (Taskiq + Redis). A job is only a name
 │   ├── loops.py          # what works in the background and goes on after an error
 │   ├── auth/             # passkeys, password + TOTP, recovery codes, device approval, lockouts
 │   ├── risk/             # GeoIP, Tor list, country and new-device checks
 │   ├── audit.py          # read the log and check it; signed export (feature 17)
-│   ├── alerts/           # letters.py (the texts), mail.py, sending.py (what is due), routes; later Web Push, Telegram, webhook
+│   ├── alerts/           # letters.py (the texts), due.py (which emails may go out now), sending.py, mail.py, routes.py; later Web Push, Telegram, webhook
 │   ├── vault/            # wrapped vault key, recovery
 │   ├── files/            # folders, uploads, manifests, segment streaming
 │   ├── accounts/         # Google and MEGA account management
