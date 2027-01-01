@@ -156,6 +156,8 @@ WHO_MAY = {
     "PUT /security/password": CHOOSING_PASSWORD,
     "GET /sessions": SIGNED_IN,
     "POST /auth/logout": ANY_SESSION,
+    "GET /audit": SIGNED_IN,
+    "POST /audit/verify": SIGNED_IN,
 }
 # What the owner can be in the middle of, how the database says it, and what a closed route answers then
 STAGES: dict[str, tuple[str, set[str], tuple[int, str]]] = {

@@ -1,11 +1,16 @@
 """What the tests need to look at the audit log."""
 
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
+from itertools import cycle
+
 from helpers import Sql
-from sqlalchemy import event
+from sqlalchemy import event, insert, update
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from enclave.chain import START, Entry, first_broken
+from enclave.chain import START, Entry, first_broken, next_entry
+from enclave.events import Actor, AuditEvent, AuditHead, Kind
 
 
 async def whole_log(sql: Sql) -> list[Entry]:
@@ -37,3 +42,24 @@ def commands_after_the_log(engine: AsyncEngine) -> list[str]:
     event.listen(engine.sync_engine, "commit", over)
     event.listen(engine.sync_engine, "rollback", over)
     return late
+
+
+async def fill(migrator: AsyncEngine, count: int) -> list[Entry]:
+    """Put this many good entries into an empty log, one each minute, and all kinds in turn."""
+    first = datetime(2027, 1, 1, tzinfo=UTC)
+    log: list[Entry] = []
+    for number, kind in zip(range(count), cycle(Kind), strict=False):
+        log.append(
+            next_entry(
+                log[-1].link if log else START,
+                at=first + timedelta(minutes=number),
+                kind=kind,
+                actor=Actor.OWNER,
+                result=kind.result,
+                details={"number": number},
+            )
+        )
+    async with migrator.begin() as connection:
+        await connection.execute(insert(AuditEvent), [asdict(entry) for entry in log])
+        await connection.execute(update(AuditHead).values(seq=log[-1].seq, hash=log[-1].hash))
+    return log

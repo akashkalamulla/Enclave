@@ -217,9 +217,9 @@ def first_broken(entries: Sequence[Entry], before: Link) -> int | None: ...
 
 **Produces:** `GET /audit`, `POST /audit/verify`, `async check_log(sessions) -> Checked(checked: int, first_break: int | None)`
 
-- [ ] **Step 1: Tests first, the check.** An empty log and a good one. Every row of the table in section 4. The row in `audit_head` is gone: number 1. 2,500 entries with a break at 1000, at 1001 and at 2500. An entry that arrives while the check runs is no break.
-- [ ] **Step 2: Tests first, the pages.** Newest first. Page after page gives every number once, also when new entries arrive in between. The last page has no `next_before`. Each `group`, `since`, both together. `limit` 0 and 101, `before` 0, a time without a zone: 422. No answer has `prev_hash`.
-- [ ] **Step 3:** Write it, save the list of routes, see them pass, commit.
+- [x] **Step 1: Tests first, the check.** An empty log and a good one. Every row of the table in section 4. The row in `audit_head` is gone: number 1. 2,500 entries with a break at 1000, at 1001 and at 2500. An entry that arrives while the check runs is no break.
+- [x] **Step 2: Tests first, the pages.** Newest first. Page after page gives every number once, also when new entries arrive in between. The last page has no `next_before`. Each `group`, `since`, both together. `limit` 0 and 101, `before` 0, a time without a zone: 422. No answer has `prev_hash`.
+- [x] **Step 3:** Write it, save the list of routes, see them pass, commit.
 
 ### Task 7: The owner tries it
 
