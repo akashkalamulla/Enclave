@@ -1,10 +1,14 @@
 import asyncio
 from collections.abc import AsyncIterator
+from typing import Any
 
 import database
+import pyotp
 import pytest
+from argon2 import PasswordHasher
+from fakes.phone import Clock, Phone
 from fastapi import FastAPI
-from helpers import SETTINGS
+from helpers import EMAIL, PASSWORD, SETTINGS, Sql
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -21,9 +25,16 @@ async def migrator() -> AsyncIterator[AsyncEngine]:
 
 
 @pytest.fixture
-async def app() -> AsyncIterator[FastAPI]:
+def clock() -> Clock:
+    """The clock for the codes of the app. The times of a session come from the clock of the database."""
+    return Clock()
+
+
+@pytest.fixture
+async def app(clock: Clock) -> AsyncIterator[FastAPI]:
     """The server with the test database, started and stopped like the real one."""
     app = create_app(SETTINGS.model_copy(update={"db_app_url": database.address("db_app_url")}))
+    app.state.clock = clock
     async with app.router.lifespan_context(app):
         yield app
 
@@ -46,6 +57,58 @@ async def server(tables: None) -> AsyncIterator[AsyncSession]:
     async with AsyncSession(engine, expire_on_commit=False) as session:
         yield session
     await engine.dispose()
+
+
+@pytest.fixture
+def sql(tables: None, migrator: AsyncEngine) -> Sql:
+    """Runs one command past the server and saves it. The tables are empty at the start."""
+
+    async def run(command: str, **values: object) -> list[Any]:
+        async with migrator.begin() as connection:
+            result = await connection.execute(text(command), values)
+            return list(result) if result.returns_rows else []
+
+    return run
+
+
+@pytest.fixture(scope="session")
+def password_hash() -> str:
+    return PasswordHasher().hash(PASSWORD)
+
+
+@pytest.fixture
+async def phone(app: FastAPI, sql: Sql, clock: Clock, password_hash: str) -> Phone:
+    """The owner has finished the setup: EMAIL, PASSWORD, and this phone. No code was used yet."""
+    key = pyotp.random_base32()
+    await sql(
+        """
+        INSERT INTO owner (email, password_hash, totp_secret_enc, totp_last_step, setup_finished_at)
+        VALUES (:email, :password_hash, :locked, 0, now())
+        """,
+        email=EMAIL,
+        password_hash=password_hash,
+        locked=app.state.server_key.seal(key.encode(), "totp"),
+    )
+    return Phone(key, clock)
+
+
+@pytest.fixture
+def calculations(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Grows with every calculation of Argon2id: they are slow, so nobody may cause one for free."""
+    done: list[str] = []
+
+    def count(name: str) -> None:
+        real = getattr(PasswordHasher, name)
+
+        def counted(*args: Any, **more: Any) -> Any:
+            done.append(name)
+            return real(*args, **more)
+
+        monkeypatch.setattr(PasswordHasher, name, counted)
+
+    count("hash")
+    count("verify")
+    return done
 
 
 @pytest.fixture

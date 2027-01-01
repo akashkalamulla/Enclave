@@ -2,6 +2,7 @@
 
 import hashlib
 import traceback
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -9,10 +10,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
-# No I, L, O, U: easy to read out loud
-_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+from enclave.readable import ALPHABET
 
-_CODES = {404: "not_found", 405: "method_not_allowed", 503: "busy"}
+_CODES = {404: "not_found", 405: "method_not_allowed"}
 
 # It catches every bug, so it is part of every traceback and never the place of the bug
 _CATCHER = "enclave.middleware"
@@ -22,7 +22,7 @@ class Refused(Exception):
     """A "no" that leaves a trace: what the request wrote is saved, and then the answer goes out.
 
     For a refused sign-in, where the attempt, the audit event and the alert must stay in the database.
-    Raise it in a route or in a check before the route. Every other error, also HTTPException,
+    Raise it in a route or in a check before the route. Every other error, also `Denied`,
     undoes everything that the request wrote.
     """
 
@@ -32,11 +32,19 @@ class Refused(Exception):
         self.code = code
 
 
-class Busy(HTTPException):
+class Denied(HTTPException):
+    """A "no" that leaves nothing behind: what the request wrote is undone."""
+
+    def __init__(self, status: int, code: str, headers: dict[str, str] | None = None) -> None:
+        super().__init__(status, headers=headers)
+        self.code = code
+
+
+class Busy(Denied):
     """The server has too much to do. The browser may ask again after two seconds."""
 
     def __init__(self) -> None:
-        super().__init__(503, headers={"Retry-After": "2"})
+        super().__init__(503, "busy", {"Retry-After": "2"})
 
 
 class FieldError(BaseModel):
@@ -50,6 +58,14 @@ class ErrorBody(BaseModel):
     code: str
     ref: str | None = None
     fields: list[FieldError] | None = None
+
+
+def may_answer(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """For the `responses` of a route, so the list of all routes names these errors and their shape.
+
+    A route with input needs the 422. Without it, FastAPI writes a shape into the list that we never send.
+    """
+    return {status: {"model": ErrorBody} for status in statuses}
 
 
 def error_answer(status: int, body: ErrorBody) -> JSONResponse:
@@ -85,13 +101,14 @@ def error_ref(exc: BaseException) -> str:
     kind = f"{type(exc).__module__}.{type(exc).__qualname__}"
     digest = hashlib.sha256(f"{kind}@{error_place(exc)}".encode()).digest()
     number = int.from_bytes(digest[:4])
-    return "E-" + "".join(_ALPHABET[(number >> shift) & 31] for shift in (15, 10, 5, 0))
+    return "E-" + "".join(ALPHABET[(number >> shift) & 31] for shift in (15, 10, 5, 0))
 
 
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(HTTPException)
     async def known(request: Request, exc: HTTPException) -> JSONResponse:
-        answer = error_answer(exc.status_code, ErrorBody(code=_CODES.get(exc.status_code, "http_error")))
+        code = exc.code if isinstance(exc, Denied) else _CODES.get(exc.status_code, "http_error")
+        answer = error_answer(exc.status_code, ErrorBody(code=code))
         answer.headers.update(exc.headers or {})
         return answer
 

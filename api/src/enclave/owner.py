@@ -3,7 +3,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, CheckConstraint, Index, false, func, text
+from sqlalchemy import BigInteger, CheckConstraint, Index, false, func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Mapped, mapped_column
 
 from enclave.db import Base
@@ -33,3 +34,12 @@ class Owner(Base):
     totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
     # In a row, and only those that came with the right password
     wrong_codes: Mapped[int] = mapped_column(server_default="0")
+
+
+async def read_owner(sessions: async_sessionmaker[AsyncSession]) -> Owner | None:
+    """How the owner is right now. The connection is free again after this, so a slow calculation can follow.
+
+    Until it is done, somebody else may have changed the row. So the command that saves must check again.
+    """
+    async with sessions() as session:
+        return await session.scalar(select(Owner))

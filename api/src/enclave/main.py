@@ -1,5 +1,6 @@
 """Puts the server together."""
 
+import time
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
@@ -7,6 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from enclave import health
+from enclave.auth import sessions, setup
 from enclave.auth.passwords import Passwords
 from enclave.config import Settings, load_settings
 from enclave.db import database_answers, make_engine
@@ -34,9 +36,11 @@ def create_app(settings: Settings | None = None, checks: Sequence[health.Check] 
     app.state.settings = settings
     app.state.server_key = ServerKey(settings.server_master_key)
     app.state.passwords = passwords
+    app.state.clock = time.time
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.health_checks = [database_answers(engine)] if checks is None else list(checks)
     install_error_handlers(app)
     app.add_middleware(AnswerMiddleware, version=settings.enclave_version)
-    app.include_router(health.router, prefix="/api/v1")
+    for part in (health, setup, sessions):
+        app.include_router(part.router, prefix="/api/v1")
     return app

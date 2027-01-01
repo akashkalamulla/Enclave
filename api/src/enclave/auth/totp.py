@@ -7,6 +7,9 @@ import hmac
 
 import pyotp
 
+# The purpose with which the server locks the key of the app
+KEY_PURPOSE = "totp"
+
 # How long one code is shown, in seconds
 STEP_SECONDS = 30
 
