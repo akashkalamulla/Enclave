@@ -24,7 +24,7 @@ Each box is one branch from the newest `dev`, with its own plan and its own test
   The owner looked at the page and is fine with it. [Its plan](2026-12-31-feature-01-docker-stack.md).
 - [x] **2 · Database** · `backend/02-database`
   Done when a migration makes the table `owner`, the server's own role can't change a table, and the server does not start without a secret file and names the missing one.
-- [ ] **3 · Password and code** · `backend/03-password-and-code`
+- [x] **3 · Password and code** · `backend/03-password-and-code`
   Done when the command signs in with the password and a code from the owner's real authenticator app, and refuses a wrong code, a used code and the password alone.
 - [ ] **4 · Audit log** · `backend/04-audit-log`
   Done when the owner changes one row by hand in `psql`, and the check names exactly this row.

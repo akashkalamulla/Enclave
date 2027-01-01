@@ -1,0 +1,312 @@
+import asyncio
+import time
+
+import httpx2
+import pytest
+from browser import Browser
+from fakes.phone import Clock, Phone
+from fastapi import FastAPI
+from helpers import EMAIL, NO_APP_CODES, PASSWORD, SETTINGS, Sql, get
+from pydantic import SecretStr
+from signing_in import (
+    DONE,
+    NEW_PASSWORD,
+    NO,
+    at_the_same_moment,
+    counted,
+    is_in,
+    is_signed_out,
+    reasons,
+    sign_in,
+)
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from enclave import db
+from enclave.main import create_app
+from enclave.server_key import ServerKey
+
+
+async def test_email_password_and_code_sign_in(app: FastAPI, phone: Phone, sql: Sql) -> None:
+    browser = Browser(app)
+    assert await sign_in(browser, phone.code()) == DONE
+    (session,) = (await browser.get("/sessions")).json()["sessions"]
+    assert session["method"] == "password_totp"
+    assert await sql("SELECT method, result, reason FROM login_attempt") == [
+        ("password_totp", "signed_in", None)
+    ]
+
+
+async def test_the_email_may_be_typed_with_big_letters_and_spaces(app: FastAPI, phone: Phone) -> None:
+    assert await sign_in(Browser(app), phone.code(), email=" Anna@Example.COM ") == DONE
+
+
+async def test_every_no_is_the_same_and_leaves_its_own_trace(app: FastAPI, phone: Phone, sql: Sql) -> None:
+    async def body(**changed: str) -> httpx2.Response:
+        fields = {"email": EMAIL, "password": PASSWORD, "code": phone.code()} | changed
+        return await Browser(app).post("/auth/password", fields)
+
+    await sign_in(Browser(app), phone.code())
+    answers = [
+        await body(),  # This code was used a moment ago
+        await body(email="ben@example.com"),
+        await body(password="another password"),
+        await body(password=""),
+        await body(code=phone.wrong_code()),
+        await body(email="ben@example.com", password="another password", code=phone.wrong_code()),
+    ]
+    assert {(answer.status_code, answer.text, str(answer.headers)) for answer in answers} == {
+        (401, answers[0].text, str(answers[0].headers))
+    }
+    assert answers[0].json() == NO[1]
+    assert await reasons(sql) == [
+        None,
+        "used_code",
+        "wrong_email",
+        "wrong_password",
+        "wrong_password",
+        "wrong_code",
+        "wrong_email",
+    ]
+
+
+@pytest.mark.parametrize("unfinished", [False, True])
+async def test_before_the_setup_is_finished_nobody_signs_in(
+    unfinished: bool, app: FastAPI, phone: Phone, sql: Sql
+) -> None:
+    await sql("UPDATE owner SET setup_finished_at = NULL" if unfinished else "DELETE FROM owner")
+    assert await sign_in(Browser(app), phone.code()) == NO
+    assert await reasons(sql) == ["setup_not_finished"]
+
+
+@pytest.mark.parametrize("missing", ["email", "password", "code"])
+async def test_one_part_alone_is_never_enough_and_nothing_is_checked(
+    missing: str, app: FastAPI, phone: Phone, sql: Sql, calculations: list[str]
+) -> None:
+    fields = {"email": EMAIL, "password": PASSWORD, "code": phone.code()}
+    del fields[missing]
+    answer = await Browser(app).post("/auth/password", fields)
+    assert (answer.status_code, answer.json()) == (
+        422,
+        {"code": "validation_failed", "fields": [{"loc": ["body", missing], "type": "missing"}]},
+    )
+    assert calculations == [] and await reasons(sql) == []
+
+
+@pytest.mark.parametrize(
+    ("field", "typed"),
+    [
+        *(("code", code) for code in NO_APP_CODES),
+        ("password", "p" * 201),
+        ("password", "\ud800"),
+        ("email", "e" * 255),
+        ("email", "\ud800"),
+    ],
+)
+async def test_wrong_input_is_refused_before_anything_is_calculated(
+    field: str, typed: str, app: FastAPI, phone: Phone, sql: Sql, calculations: list[str]
+) -> None:
+    fields = {"email": EMAIL, "password": PASSWORD, "code": phone.code()} | {field: typed}
+    answer = await Browser(app).post("/auth/password", fields)
+    assert (answer.status_code, answer.json()["code"]) == (422, "validation_failed")
+    assert calculations == [] and await reasons(sql) == []
+
+
+async def test_a_code_works_only_once_and_then_the_next_one(app: FastAPI, phone: Phone, clock: Clock) -> None:
+    first, second = Browser(app), Browser(app)
+    code = phone.code()
+    assert await sign_in(first, code) == DONE
+    assert await sign_in(second, code) == NO
+    clock.forward(30)
+    assert await sign_in(second, code) == NO
+    assert await sign_in(second, phone.code()) == DONE
+    assert await is_in(first)
+
+
+async def test_with_a_wrong_password_the_code_is_not_used_up(app: FastAPI, phone: Phone) -> None:
+    code = phone.code()
+    assert await sign_in(Browser(app), code, password="another password") == NO
+    assert await sign_in(Browser(app), code) == DONE
+
+
+# The tripwire
+
+
+async def test_the_third_wrong_code_in_a_row_ends_everything(
+    app: FastAPI, phone: Phone, clock: Clock, sql: Sql
+) -> None:
+    desktop, tablet = Browser(app), Browser(app)
+    assert await sign_in(desktop, phone.code()) == DONE
+    assert await sign_in(tablet, phone.next_code()) == DONE
+    for count in (1, 2):
+        assert await sign_in(Browser(app), phone.wrong_code()) == NO
+        assert await counted(sql) == (count, False)
+    # Time does not help
+    clock.forward(3600)
+    assert await is_in(desktop) and await is_in(tablet)
+    assert await sign_in(Browser(app), phone.wrong_code()) == NO
+    assert await counted(sql) == (3, True)
+    assert await is_signed_out(desktop) and await is_signed_out(tablet)
+
+
+async def test_a_complete_sign_in_begins_the_count_again(app: FastAPI, phone: Phone, sql: Sql) -> None:
+    for _ in range(3):
+        for _ in range(2):
+            assert await sign_in(Browser(app), phone.wrong_code()) == NO
+        assert await sign_in(Browser(app), phone.next_code()) == DONE
+        assert await counted(sql) == (0, False)
+
+
+async def test_a_wrong_password_or_email_between_them_changes_nothing(
+    app: FastAPI, phone: Phone, sql: Sql
+) -> None:
+    for count in (1, 2, 3):
+        assert await counted(sql) == (count - 1, False)
+        for wrong in ({"password": "another password"}, {"email": "ben@example.com"}):
+            assert await sign_in(Browser(app), phone.code(), **wrong) == NO
+            assert await sign_in(Browser(app), phone.wrong_code(), **wrong) == NO
+        assert await sign_in(Browser(app), phone.wrong_code()) == NO
+    assert await counted(sql) == (3, True)
+
+
+async def test_a_used_code_counts_too(app: FastAPI, phone: Phone, sql: Sql) -> None:
+    browser, code = Browser(app), phone.code()
+    assert await sign_in(browser, code) == DONE
+    for _ in range(3):
+        assert await sign_in(Browser(app), code) == NO
+    assert await counted(sql) == (3, True)
+    assert await is_signed_out(browser)
+
+
+async def test_after_it_the_old_password_opens_only_the_new_one_and_a_thief_can_not_end_that(
+    app: FastAPI, phone: Phone, sql: Sql
+) -> None:
+    for _ in range(3):
+        await sign_in(Browser(app), phone.wrong_code())
+    browser = Browser(app)
+    assert await sign_in(browser, phone.next_code()) == NEW_PASSWORD
+    for _ in range(10):
+        assert await sign_in(Browser(app), phone.wrong_code()) == NO
+    answer = await browser.get("/sessions")
+    assert (answer.status_code, answer.json()) == (403, {"code": "new_password_needed"})
+    # Signing in alone does not end the alarm
+    assert await sign_in(Browser(app), phone.next_code()) == NEW_PASSWORD
+    assert await counted(sql) == (13, True)
+
+
+# At the same moment
+
+
+async def test_a_double_click_signs_in_once_and_the_session_stays(
+    app: FastAPI, phone: Phone, sql: Sql
+) -> None:
+    browsers, code = [Browser(app), Browser(app)], phone.code()
+    answers = await asyncio.gather(*(sign_in(browser, code) for browser in browsers))
+    assert sorted(answers, key=str) == [DONE, NO]
+    assert [await is_in(browser) for browser in browsers] == [answer == DONE for answer in answers]
+    assert await counted(sql) == (1, False)
+
+
+async def test_the_same_code_five_times_at_once_lets_only_one_in(
+    app: FastAPI, phone: Phone, sql: Sql, migrator: AsyncEngine
+) -> None:
+    code = phone.code()
+    answers = await at_the_same_moment(migrator, *(sign_in(Browser(app), code) for _ in range(5)))
+    assert answers.count(DONE) == 1 and answers.count(NO) == 4
+    assert sorted(await reasons(sql), key=str) == [None, *["used_code"] * 4]
+    assert len(await sql("SELECT * FROM session")) == 1
+
+
+async def test_three_wrong_codes_at_once_are_three(
+    app: FastAPI, phone: Phone, sql: Sql, migrator: AsyncEngine
+) -> None:
+    browser = Browser(app)
+    await sign_in(browser, phone.code())
+    await at_the_same_moment(migrator, *(sign_in(Browser(app), phone.wrong_code()) for _ in range(3)))
+    assert await counted(sql) == (3, True)
+    assert await is_signed_out(browser)
+
+
+async def test_the_old_password_is_worth_nothing_as_soon_as_a_new_one_is_saved(
+    app: FastAPI, phone: Phone, sql: Sql, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fits = app.state.passwords.fits
+
+    async def fits_and_then_it_is_changed(text: SecretStr, hashed: str) -> bool:
+        good: bool = await fits(text, hashed)
+        await sql("UPDATE owner SET password_hash = '$argon2id$another'")
+        return good
+
+    monkeypatch.setattr(app.state.passwords, "fits", fits_and_then_it_is_changed)
+    assert await sign_in(Browser(app), phone.code()) == NO
+    assert await reasons(sql) == ["wrong_password"]
+    assert await sql("SELECT * FROM session") == []
+
+
+# What nobody may notice
+
+
+async def test_every_no_is_the_same_work(
+    app: FastAPI, phone: Phone, calculations: list[str], commands: list[str]
+) -> None:
+    await sign_in(Browser(app), phone.code())
+    used, work = phone.code(), []
+    for code, changed in (
+        (phone.wrong_code(), {"email": "ben@example.com"}),
+        (phone.wrong_code(), {"password": "another password"}),
+        (phone.wrong_code(), {}),
+        (used, {}),
+        (phone.wrong_code(), {}),  # The third one in a row: here the tripwire fires
+        (phone.wrong_code(), {}),
+    ):
+        calculations.clear()
+        commands.clear()
+        assert await sign_in(Browser(app), code, **changed) == NO
+        work.append((list(calculations), list(commands)))
+    assert len(work[0][0]) == 1 and len(work[0][1]) >= 5
+    assert all(one == work[0] for one in work)
+
+
+async def test_many_at_once_leave_the_rest_of_the_server_alone(
+    phone: Phone, clock: Clock, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Only one connection: if a sign-in kept it while it calculates, nobody else would get through
+    monkeypatch.setattr(db, "CONNECTIONS", 1)
+    small = create_app(
+        SETTINGS.model_copy(
+            update={"db_app_url": SecretStr(str(app.state.settings.db_app_url.get_secret_value()))}
+        )
+    )
+    small.state.clock = clock
+    async with small.router.lifespan_context(small):
+        many = [asyncio.create_task(sign_in(Browser(small), phone.wrong_code())) for _ in range(30)]
+        while not all(task.done() for task in many):
+            start = time.monotonic()
+            answer = await get(small, "/api/v1/healthz")
+            assert answer.status_code == 200 and time.monotonic() - start < 1
+        answers = [task.result() for task in many]
+    # Number 23 is too many. But until the last one arrives, a few are ready already
+    busy = answers.count((503, {"code": "busy"}))
+    assert 1 <= busy <= 8 and answers.count(NO) == 30 - busy
+
+
+async def test_with_another_server_key_it_is_an_error_and_never_a_wrong_code(
+    app: FastAPI, phone: Phone, sql: Sql
+) -> None:
+    app.state.server_key = ServerKey(SecretStr("B" * 43 + "="))
+    for password in (PASSWORD, "another password"):
+        status, body = await sign_in(Browser(app), phone.code(), password=password)
+        assert (status, body["code"]) == (500, "internal_error")
+    assert await counted(sql) == (0, False)
+
+
+async def test_nothing_secret_gets_into_the_log(
+    app: FastAPI, phone: Phone, capsys: pytest.CaptureFixture[str]
+) -> None:
+    browser, code = Browser(app), phone.code()
+    await sign_in(browser, code)
+    await sign_in(Browser(app), code)
+    await Browser(app).post("/auth/password", {"email": EMAIL, "password": PASSWORD, "code": "typed"})
+    log = "".join(capsys.readouterr())
+    assert log.count('"request"') >= 3
+    for secret in (EMAIL, "example.com", PASSWORD, f'"{code}"', "typed", *browser.cookies.values()):
+        assert secret not in log

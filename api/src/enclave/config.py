@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from enclave.server_key import ServerKey
+
 # Docker shows every secret file here that the container may have
 SECRETS_FOLDER = Path("/run/secrets")
 
@@ -23,6 +25,11 @@ def _database_address(value: SecretStr) -> SecretStr:
     return value
 
 
+def _server_key(value: SecretStr) -> SecretStr:
+    ServerKey(value)  # It says what is wrong, without the text
+    return value
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(frozen=True, hide_input_in_errors=True)
 
@@ -32,13 +39,15 @@ class Settings(BaseSettings):
     enclave_version: Annotated[str, Field(pattern=r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")] = "unknown"
     # The database, with the role that can't change a table
     db_app_url: Annotated[SecretStr, AfterValidator(_database_address)]
+    # It locks the small secrets that the server must read again
+    server_master_key: Annotated[SecretStr, AfterValidator(_server_key)]
 
 
 def load_settings(folder: Path = SECRETS_FOLDER) -> Settings:
-    secrets = read_secrets("db_app_url", folder=folder)
+    secrets = read_secrets("db_app_url", "server_master_key", folder=folder)
     try:
         # What is handed over here wins over an environment variable with the same name
-        return Settings(db_app_url=secrets["db_app_url"])
+        return Settings(db_app_url=secrets["db_app_url"], server_master_key=secrets["server_master_key"])
     except ValidationError as error:
         problems = []
         for one in error.errors():

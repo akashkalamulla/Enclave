@@ -43,7 +43,7 @@
 | **Placement engine** | One function, `plan_places`, that decides every place: for uploads, moves, label changes, removals and repairs. It follows the choice, the labels, health, room, the safety rule and the order |
 | **Primary account** | An account that is kept apart, like the main or the office Drive. Used when the owner chooses it, or when the storage pool can't take a normal file |
 | **PWA** | Progressive web app; the phone app is Enclave installed to the Home Screen |
-| **Recovery codes** | 10 single-use sign-in codes for when the authenticator app or the phone isn't available |
+| **Recovery codes** | 10 single-use sign-in codes for when the authenticator app or the phone isn't available. They always need the password too |
 | **Recovery key / recovery kit** | A printable key that also wraps the vault key; unlocks the vault if the passphrase is forgotten. Different from recovery codes |
 | **Repair** | Making the missing parts again after an account closed. The owner starts it (D28) |
 | **Round 1, round 2** | The two rounds of building: first the backend of all features, then their screens (D31) |
@@ -60,7 +60,7 @@
 | **Test browser** | A small program in `api/tests/` that plays the page in round 1: it signs in, makes keys and encrypts, because the server can't |
 | **TOTP** | Time-based one-time password (RFC 6238): the 6-digit code from Microsoft or Google Authenticator; SHA-1, 30 s |
 | **Trusted device / trusted approver** | A device that has passed approval (trusted for 30 days); the phone app is the approver that receives approval requests |
-| **Tripwire (leaked-password)** | A correct password followed by a wrong code or a denied or expired approval: lock everywhere, sign out all, alert, force a new password |
+| **Tripwire (leaked-password)** | A correct password with 3 wrong codes in a row, or with a denied or expired approval: lock everywhere, sign out all, alert, force a new password |
 | **Vault** | The owner's encrypted collection of files and folders |
 | **Vault key** | A random 256-bit key created at setup; the root of all file and name encryption; stored only wrapped (by the KEK and by the recovery key) |
 | **Vault passphrase** | What the owner types in step 3; never sent to the server |

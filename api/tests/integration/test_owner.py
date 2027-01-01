@@ -39,6 +39,12 @@ async def test_a_password_that_is_not_hashed_is_refused(readable: str, server: A
         await server.flush()
 
 
+async def test_wrong_codes_are_never_less_than_none(server: AsyncSession) -> None:
+    server.add(Owner(email="anna@example.com", password_hash=HASH, wrong_codes=-1))
+    with pytest.raises(IntegrityError, match="owner_wrong_codes_check"):
+        await server.flush()
+
+
 async def test_the_server_can_not_delete_the_owner(server: AsyncSession) -> None:
     with pytest.raises(DBAPIError, match="permission denied"):
         await server.execute(delete(Owner))

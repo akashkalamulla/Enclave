@@ -10,7 +10,10 @@ GOOD: dict[str, Any] = {
         "api": {
             "build": {"context": "."},
             "environment": {"ENCLAVE_ENV": "dev"},
-            "secrets": [{"source": "db_app_url", "target": "/run/secrets/db_app_url"}],
+            "secrets": [
+                {"source": "db_app_url", "target": "/run/secrets/db_app_url"},
+                {"source": "server_master_key"},
+            ],
         },
         "db-roles": {
             "image": "postgres:18.7@sha256:" + "a" * 64,
@@ -64,6 +67,12 @@ class Problems(unittest.TestCase):
         change = {"secrets": [{"source": "db_app_url"}, {"source": "db_migrate_url"}]}
         text = self.only_problem(change, "api", "enclave-check")
         self.assertIn("api: it gets the secret db_migrate_url", text)
+
+    def test_only_the_server_gets_its_key(self) -> None:
+        for project in ("enclave-dev", "enclave-check"):
+            for service in ("migrate", "postgres", "db-roles"):
+                text = self.only_problem({"secrets": [{"source": "server_master_key"}]}, service, project)
+                self.assertIn(f"{service}: it gets the secret server_master_key", text)
 
     def test_while_building_the_tests_in_api_need_that_key(self) -> None:
         config = copy.deepcopy(GOOD)

@@ -95,7 +95,7 @@ sequenceDiagram
   B->>A: POST /auth/password {email, password, code}
   A->>R: gate checks (ban, lockout counters)
   A->>A: GeoLite2 country + Tor/VPN check
-  A->>D: verify Argon2id hash + TOTP (unused window)
+  A->>D: verify Argon2id hash + TOTP (unused window). Wrong: note the try, count it, answer 401
   A->>D: audit_event "password+code ok" (same tx)
   A-->>B: 202 {next: "device_approval"}
   B->>A: POST /auth/device/request

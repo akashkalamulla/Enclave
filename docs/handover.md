@@ -20,10 +20,9 @@ For everybody who plans or builds a feature.
 
 | Before | Question |
 | --- | --- |
-| Feature 3 | One mistyped code already fires the tripwire, and a wrong number on the phone blocks the IP address, which is often the owner's own at home. What happens after one honest mistake, and how does the owner get back in? |
 | Feature 5 | While the PC sleeps, timed jobs are missed and running jobs stop. Should a missed job run once when the PC is back, and a stopped job go on where it was? (private design, section 8) |
 | Feature 6 | While only the owner's own devices reach Enclave, the country and Tor checks would lock them out. Build these checks now, with one switch "private or public", or later, when Enclave is opened to the internet? Now means: the owner needs a free MaxMind account for the list of countries (private design, sections 3 and 8) |
-| Feature 8 | Approving a new device needs a phone that is signed in. But the phone is signed out after 30 minutes, and a request ends after 2 minutes, which also fires the tripwire. How does the owner approve then? |
+| Feature 8 | Approving a new device needs a phone that is signed in. But the phone is signed out after 30 minutes, and a request ends after 2 minutes, which also fires the tripwire. How does the owner approve then? And a wrong number on the phone blocks the IP address, which is often the owner's own at home. What happens after one honest mistake? |
 | Feature 11b and 11c | Google ends the sign-in of a test app after 7 days (Q26). The idea is one small Google app for each account. The owner must try it with one test account first (private design, section 3). The owner also needs test accounts at Google and MEGA |
 | The screens of 9 and 12 | After 15 minutes without a click the vault locks. That also stops a long upload and a running video. Should they count as activity? |
 
@@ -31,7 +30,17 @@ For everybody who plans or builds a feature.
 
 These are not in `spec/11-open-questions.md`.
 
-- **3:** for wrong input, the list of all routes (`api/openapi.json`) shows FastAPI's own shape of the 422 answer, and not ours (`ErrorBody` in `api/src/enclave/errors.py`). Feature 3 has the first routes with input. Without a repair, the page's client is made from a wrong list.
+- **4:** the audit log has to know eight places of feature 3, each in the same transaction: setup started and authenticator on (`auth/setup.py`), signed in, sign-in refused, tripwire and recovery code used (all four in `_decide` in `auth/sign_in.py`), password changed (`auth/new_password.py`), signed out (`auth/sessions.py`).
+- **6, a limit for the whole account** (decided by the owner on 2027-01-01). Until it is built, somebody with the email and the password can guess codes for hours, also after the tripwire, and a lucky guess could set a new password.
+  - After too many wrong codes, codes **from the app** are refused for a while, **from every address**. A limit for one address is not enough, because a thief can use many.
+  - A recovery code still works in that time, and later a passkey too, because nobody can guess those. So a thief can't guess for hours, and can't lock the owner out either.
+  - For the builder: the answer stays the same general "no". A special answer would tell the thief that the password is right.
+  - **It must be in production before anything other than the owner's PC can reach Enclave, and before Enclave holds real files.**
+- **6, the whole request has no longest size yet.** Each typed text has one, but the server first reads the whole request into its memory. So one huge request can fill it, also without a sign-in. It needs a limit for every route (413), and the routes for the pieces of a file (feature 12) a larger one of their own. **It must be there at the same time as the limit for the whole account.**
+- **6:** anybody can fill the waiting line for passwords (2 at work, 20 in line). Then the owner gets `503 busy` too. The limit for one address must come before the calculation.
+- **6:** nobody deletes old rows of `login_attempt` and `session` yet. "8 of 10 left" on the Security page needs a field in `GET /security`.
+- **7:** these wait for step-up: a new or removed authenticator, 10 new recovery codes, a normal change of the password. Until then, who loses the phone has only the recovery codes, and who closes the page before the codes are saved has none. Removing the authenticator must never open `POST /setup` again: that is why `setup_finished_at` is a column of its own. And a passkey of an unfinished owner must go away when the setup starts again.
+- **8:** a recovery code always needs the password, also after a sign-in with a passkey. Who signs in again in the same browser leaves the old session open for up to 30 minutes, so the list of devices shows this browser twice. No feature in the build plan makes `DELETE /sessions/{id}` and `POST /sessions/revoke-others` ("Sign out" and "Sign out other devices").
 - **3 and 16:** the page for the receiver of a share must show the file name before the password, but the API gives it only after the unlock.
 - **8:** a session cookie can't be set over a WebSocket. It needs an HTTP route "complete sign-in" and a token for the time before the session. A bug inside a WebSocket gets no code like `E-7Q4K` yet, because `AnswerMiddleware` handles only HTTP.
 - **8, the screens:** ESLint refuses `caches`, so the service worker needs an exception.
@@ -43,7 +52,7 @@ These are not in `spec/11-open-questions.md`.
 - **15:** stars are encrypted in `02` but plain in `04`. "Keep history", "Sync now" and the recent list on the page "All files" have no route or column.
 - **16:** only the hash of a share link is stored, so "Copy link" later is impossible. Not defined: how long an unlocked share stays open, and what counts as a download.
 - **17:** the weekly full check downloads the whole pool. That can use up MEGA's download limit (see "Solve first" in feature 17 of `spec/07-build-plan.md`).
-- **18:** the backups leave out `secrets/`. Old backups keep keys that were deleted on purpose, because no rule says when a backup is deleted. The live Enclave must show open big updates and the end of repairs (D33) in `enclave status` and in its alerts. And GitHub stops weekly jobs in a public repository after 60 days without activity: then the log of D33 stands still, and nobody hears about it. The live phase needs an answer to that.
+- **18:** the backups leave out `secrets/`. Without `server_master_key` the codes of the authenticator app stop working, and only the recovery codes are left. Old backups keep keys that were deleted on purpose, because no rule says when a backup is deleted. The live Enclave must show open big updates and the end of repairs (D33) in `enclave status` and in its alerts. And GitHub stops weekly jobs in a public repository after 60 days without activity: then the log of D33 stands still, and nobody hears about it. The live phase needs an answer to that.
 
 ## Good to know
 

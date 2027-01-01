@@ -3,7 +3,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Index, false, func, text
+from sqlalchemy import BigInteger, CheckConstraint, Index, false, func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Mapped, mapped_column
 
 from enclave.db import Base
@@ -17,6 +18,7 @@ class Owner(Base):
         Index("owner_only_one", text("(true)"), unique=True),
         # So a readable password can never get into the database, whatever the code does
         CheckConstraint("starts_with(password_hash, '$argon2id$')", name="password_hashed"),
+        CheckConstraint("wrong_codes >= 0", name="wrong_codes"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
@@ -24,3 +26,20 @@ class Owner(Base):
     email: Mapped[str]
     password_hash: Mapped[str]
     must_change_password: Mapped[bool] = mapped_column(server_default=false())
+    # Empty: nobody has confirmed a code yet, and the setup may start again. After that it is closed for good
+    setup_finished_at: Mapped[datetime | None]
+    # The key of the authenticator app, locked with the key of the server
+    totp_secret_enc: Mapped[bytes | None]
+    # The newest step from which a code was used. Only a newer one is good
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    # In a row, and only those that came with the right password
+    wrong_codes: Mapped[int] = mapped_column(server_default="0")
+
+
+async def read_owner(sessions: async_sessionmaker[AsyncSession]) -> Owner | None:
+    """How the owner is right now. The connection is free again after this, so a slow calculation can follow.
+
+    Until it is done, somebody else may have changed the row. So the command that saves must check again.
+    """
+    async with sessions() as session:
+        return await session.scalar(select(Owner))

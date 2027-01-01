@@ -253,3 +253,24 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
 - **The rights stay strict.** Only `db-roles` and `migrate` get the key that changes tables. While building, `api` gets it too, because the tests need it. `docker/check_compose.py` checks this. Every migration that makes a table also says what `enclave_app` may do with its rows.
 - **Cost:** every start takes a few seconds more. A new password for a role needs a stop first, because Docker on Windows holds on to a deleted file while a container uses it.
 - **This replaces** the init script (`docker/postgres-init/`) in feature 2 of `07-build-plan.md` and in `08-dev-environment.md`.
+
+## D36 · One mistake is not an alarm, the way back in, and the end of the setup
+
+- **Context:** in D15, one mistyped code with the right password already fired the tripwire. Nobody had said how the owner gets back in, or when the first-time setup is over. And the approved sign-in picture had no field for the email, although the API expects it.
+- **Decision (owner, 2026-12-31 and 2027-01-01):**
+  1. **The tripwire fires after 3 wrong codes in a row** with the right password. Only a complete sign-in sets the count back to 0, time does not. Every wrong code leaves its trace in the database. The answer is always the same general "no", so nobody learns that the password was right.
+  2. **The way back in:** after the tripwire all sessions end. The old password with a right code then opens only one thing: set a new password, which must be different. A recovery code works in place of the code from the app, also for a normal sign-in. It needs the password too, works once, and a wrong one counts like a wrong code. So `POST /auth/recovery-code` belongs to feature 3.
+  3. **The first-time setup is finished when the first code from the app is confirmed.** Until then, `POST /setup` may start again: it replaces the unfinished owner and ends its session. After that it is closed for good. An unfinished owner can reach only the setup of the authenticator.
+  4. **Signing in asks for email, password and code,** in one request. The sign-in screen gets a field for the email in round 2.
+- **Smaller rules, also with the owner's yes:**
+  - `GET /setup` is new. It says only if the setup is still open.
+  - The owner password has 12 to 200 characters. Everything that somebody types has a longest length, so one very long text can't keep the server busy.
+  - A used code with the right password counts like a wrong one: somebody may have watched the owner type it.
+  - A wrong code during the setup does not count.
+  - More wrong codes after the tripwire don't end the session in which the owner chooses the new password. Otherwise a thief could keep the owner out.
+  - The saved new password ends this sign-in: the owner is in, and the count is 0.
+  - The value for `X-CSRF-Token` is calculated from the session token for its own purpose, so it is never the same as `token_hash` in the database.
+- **Until feature 7** there is no step-up. So a finished authenticator can't be replaced or removed, and the password can be changed only after the tripwire.
+- **Accepted for a short time:** until feature 6, nothing stops a thief with the email and the password from guessing codes for hours. Feature 6 limits this for the whole account. How, and until when, is in [`handover.md`](../handover.md).
+- **Cost:** a thief has two tries between two sign-ins of the owner without an alarm. Each one leaves a trace, and from feature 5 on also an alert.
+- **This replaces** "a correct password with a wrong code fires the tripwire" in D15. The rest of D15 stays.

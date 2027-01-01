@@ -3,6 +3,7 @@
 docker compose run --rm tools python /docker/dev_secrets.py
 """
 
+import base64
 import secrets
 from collections.abc import Callable
 from pathlib import Path
@@ -17,10 +18,15 @@ def _database_address(role: str) -> str:
     return f"postgresql+asyncpg://{role}:{_password()}@postgres:5432/enclave"
 
 
+def _key() -> str:
+    return base64.b64encode(secrets.token_bytes(32)).decode()
+
+
 FILES: dict[str, Callable[[], str]] = {
     "postgres_password": _password,
     "db_app_url": lambda: _database_address("enclave_app"),
     "db_migrate_url": lambda: _database_address("enclave_migrate"),
+    "server_master_key": _key,
 }
 
 

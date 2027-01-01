@@ -1,0 +1,6 @@
+{
+  "server_master_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "purpose": "an example",
+  "secret": "only a test",
+  "sealed_hex": "01000102030405060708090a0b2367b07cad8ca870e12cf9e4c1980a1ef7a3f14388022507441a9bfa9de88231784a28712647341e7d6b02232358dc6f32333435363738393a3b3c3d97fd523fcc15dcd5beded21f0ab1d1c96635a2d36866abd6b3786c"
+}

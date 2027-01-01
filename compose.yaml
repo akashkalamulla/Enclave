@@ -9,6 +9,7 @@ services:
       dockerfile: api/Dockerfile
     secrets:
       - db_app_url
+      - server_master_key
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -93,6 +94,8 @@ secrets:
     file: ./secrets/db_app_url
   db_migrate_url:
     file: ./secrets/db_migrate_url
+  server_master_key:
+    file: ./secrets/server_master_key
 
 volumes:
   pgdata:

@@ -1,3 +1,4 @@
+import base64
 import tempfile
 import unittest
 from pathlib import Path
@@ -5,7 +6,7 @@ from unittest import mock
 
 from dev_secrets import make_missing
 
-NAMES = ["postgres_password", "db_app_url", "db_migrate_url"]
+NAMES = ["postgres_password", "db_app_url", "db_migrate_url", "server_master_key"]
 ADDRESS = r"^postgresql\+asyncpg://%s:[A-Za-z0-9_-]{40,}@postgres:5432/enclave$"
 
 
@@ -29,6 +30,10 @@ class MakeMissing(unittest.TestCase):
         self.assertRegex(app, ADDRESS % "enclave_app")
         self.assertRegex(migrate, ADDRESS % "enclave_migrate")
         self.assertNotEqual(app.split(":")[2], migrate.split(":")[2])
+
+    def test_the_key_of_the_server_has_32_bytes(self) -> None:
+        make_missing(self.folder)
+        self.assertEqual(len(base64.b64decode((self.folder / "server_master_key").read_text(), validate=True)), 32)
 
     def test_two_folders_get_different_secrets(self) -> None:
         make_missing(self.folder)

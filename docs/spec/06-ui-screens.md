@@ -125,7 +125,7 @@ Used on every page of the unlocked vault.
 
 ![Setup screen](design/Setup.png)
 
-**Purpose:** create the only owner. `/setup` works once and closes for good at the end. Seven steps with **Back** and **Continue**, "Step 1 of 7".
+**Purpose:** create the only owner. `/setup` works once. It can start again until the first code from the app is confirmed, then it is closed for good (D36). Seven steps with **Back** and **Continue**, "Step 1 of 7".
 
 | Step | Board | What happens |
 | --- | --- | --- |
@@ -137,7 +137,7 @@ Used on every page of the unlocked vault.
 | 6 | `SetupKit` | The recovery kit: recovery key, vault fingerprint, **Print**, **Download**. The owner types the last two groups back, and only then goes on ("It matches. Your kit works.") |
 | 7 | `SetupFinish` | Allowed countries (Sri Lanka, **Add country**). This browser becomes the trusted approver. **Finish and connect an account** opens the first-run page |
 
-**API:** `POST /setup`, `POST /security/totp`, `POST /security/totp/confirm`, `POST /vault/recovery-kit/downloaded|verified`, `PUT /security`.
+**API:** `GET /setup`, `POST /setup`, `POST /security/totp`, `POST /security/totp/confirm`, `POST /vault/recovery-kit/downloaded|verified`, `PUT /security`.
 
 ---
 
@@ -155,7 +155,7 @@ Used on every page of the unlocked vault.
 
 - Primary button **Sign in with passkey**, and secondary **Use a security key**.
 - Divider "or password + authenticator code".
-- Fields: **Owner password** and **6-digit code from your authenticator app**. Button **Continue**. Both are sent together (Q12).
+- Fields: **Your email**, **Owner password** and **6-digit code from your authenticator app**. Button **Continue**. All are sent together (Q12). The email is not in the picture yet: it was decided later (D36).
 - Warning line: "5 attempts left, then this IP is locked out for 15 min. Every failure is logged and sent to you as an alert."
 
 **Step 2 of 3, "Approve this new device"** (status chip "Waiting for phone"):
@@ -179,7 +179,7 @@ Used on every page of the unlocked vault.
 | --- | --- | --- |
 | `SignInWrong` | A wrong password, code or passkey | "That did not match. 3 attempts left, then this IP is locked out for 15 min." Never which one was wrong |
 | `SignInLocked` | 423, too many tries | "This IP is locked out", the time left, and "Was it not you? Open Enclave on your phone and lock the vault everywhere." Step 2 says "Not reached" |
-| `SignInCode` | "Phone not nearby? Use a recovery code" | One of the 10 recovery codes. "You have 8 codes left. Using one sends an alert to your email and phone." **Back to phone approval** |
+| `SignInCode` | "Phone not nearby? Use a recovery code" | One of the 10 recovery codes. "You have 8 codes left. Using one sends an alert to your email and phone." **Back to phone approval**. It always needs the password too. How many are left is shown only after the sign-in, because before it a stranger could read it (D36) |
 
 States without their own board: the browser's passkey prompt, a blocked place (generic 403), and an approval that was denied or ran out. Show them in the same place and style as `SignInWrong`.
 
@@ -606,7 +606,7 @@ Each one asks for the passkey before it saves.
 | Verify recovery kit | Type the last two groups. The check runs only in this browser | `POST /vault/recovery-kit/verified` |
 | Add passkey | Name, then this device, or a phone or security key | `POST /security/passkeys` |
 | Change owner password | New password twice. "This is not your vault passphrase. It never opens files." | `PUT /security/password` |
-| New password needed | After the tripwire: the old password no longer works | `PUT /security/password` |
+| New password needed | After the tripwire: the old password opens only this window, and the new one must be different. The sentence "The old password no longer works" in the picture is not right any more (D36) | `PUT /security/password` |
 | Change vault passphrase | Passphrase now, new one twice. Only the key wrapping changes | `PUT /vault` |
 | Rotate vault key | Needs the passphrase **and** the recovery key from the kit. "Keep this page open until it ends." | `PUT /vault` |
 | New API key | Name, folder, IP, end date. After Gate 4 (Q6) | `POST /api-keys` |
@@ -647,7 +647,7 @@ Each one asks for the passkey before it saves.
 | `AuthenticatorReset` | Before a reset: what stops working, and what does not change. **Reset and scan again** |
 | `AuthenticatorRemove` | "Your owner password can no longer sign you in, because it always needs a code from the app." Refused without a passkey |
 
-**API:** `POST /security/totp`, `POST /security/totp/confirm`, `DELETE /security/totp`, all behind step-up.
+**API:** `POST /security/totp`, `POST /security/totp/confirm`, `DELETE /security/totp`, all behind step-up. Only in the first-time setup the first two need no passkey (D36).
 
 ### Activity and alerts (`Activity`)
 

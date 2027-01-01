@@ -39,7 +39,7 @@ Only this PC can reach these addresses.
 | `docker compose ps` | Shows what runs |
 | `docker compose logs -f api` | Shows what a part says, here the server |
 | `docker compose exec postgres psql -U enclave` | Opens the database |
-| `docker compose exec api python tests/try_it.py 2` | Tries feature 2, and says every step in plain words. Without a number it shows what there is |
+| `docker compose exec api python tests/try_it.py 3` | Tries feature 3, and says every step in plain words. Without a number it shows what there is |
 | `docker compose down` | Stops everything. The data stays |
 | `docker compose down -v` | Stops everything and deletes the **test data** of the building copy, nothing else |
 

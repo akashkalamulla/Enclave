@@ -48,10 +48,10 @@ Enclave is **single-owner by design**. There are no teams, roles or multi-user s
   1. **Verify it's you:** a passkey (Touch ID, Windows Hello, a phone) or a hardware security key (YubiKey). The fallback is the owner password **plus** a 6-digit authenticator code, always together.
   2. **Approve this new device:** a browser that has never signed in shows a 2-digit number. The owner's phone shows 3 numbers, and the owner taps the matching one within 2 minutes. Known devices skip this step for 30 days. If the phone isn't nearby, a single-use recovery code works instead.
   3. **Unlock your vault:** the vault passphrase is typed in the browser. The key is derived locally with Argon2id and never sent to the server.
-- **Authenticator app (TOTP).** Works with Microsoft Authenticator, Google Authenticator, 1Password, Aegis and similar apps. Setup is by QR code. There are 10 single-use recovery codes, and an optional "always ask for a code", even after a passkey.
+- **Authenticator app (TOTP).** Works with Microsoft Authenticator, Google Authenticator, 1Password, Aegis and similar apps. Setup is by QR code. There are 10 single-use recovery codes, which work in place of a code together with the password, and an optional "always ask for a code", even after a passkey.
 - **Lockouts:** 5 failed tries per IP → 15 min lockout, then 1 h, then 24 h.
 - **Risk checks:** a country allowlist (default: Sri Lanka only), and Tor, VPN and proxy blocking.
-- **Leaked-password tripwire:** a correct password followed by a wrong code or a denied approval locks the vault everywhere, signs out all devices and forces a new password.
+- **Leaked-password tripwire:** a correct password with 3 wrong codes in a row, or with a denied approval, locks the vault everywhere, signs out all devices and forces a new password (D36).
 - **Step-up:** risky actions ask for a fresh passkey tap.
 - **Sessions:** 12-hour sessions (setting: 4, 12 or 24 h). The vault auto-locks after 15 min idle (setting: 5, 15 or 60 min). There are "Sign out other devices" and "Lock vault everywhere" buttons.
 - **Security center** with a protection score (for example "92 of 100") and a list of anything left to fix.

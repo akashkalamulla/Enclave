@@ -132,6 +132,8 @@ interface CryptoWorker {
 
 - `401` → `/sign-in`, keeping the page.
 - `403 step_up_required` → passkey dialog, then retry once.
+- `403 setup_not_finished` → back to `/setup`. `403 new_password_needed` → the window "New password needed" (D36).
+- `503 busy` → try again after the seconds in `Retry-After`.
 - `423` and `429` → a wait message with the time left, never which check failed.
 - `409` → inline conflict message. For storage (`no_place`, `no_room`, `pool_too_small`) the window says what is missing and offers a way out, for example "Add a free account".
 
@@ -141,7 +143,7 @@ Every board on the approved canvas becomes a route, a dialog, or a state of one 
 
 | Route | Boards | Guard | Feature |
 | --- | --- | --- | --- |
-| `/setup` | `Setup`, `SetupPasskey`, `SetupAuthenticator`, `SetupCodes`, `SetupPassphrase`, `SetupKit`, `SetupFinish` | Public, only if no owner exists | 3, 6, 7, 8, 9 |
+| `/setup` | `Setup`, `SetupPasskey`, `SetupAuthenticator`, `SetupCodes`, `SetupPassphrase`, `SetupKit`, `SetupFinish` | Public, until the first code from the app is confirmed (D36). `GET /setup` says it | 3, 6, 7, 8, 9 |
 | `/sign-in` | `SignIn` steps 1–2, with the states `SignInWrong`, `SignInLocked`, `SignInCode` | Public | 3, 6, 7, 8 |
 | `/unlock` | `SignIn` step 3 on a new sign-in; `Unlock` when the vault locked itself, with `UnlockBusy`, `UnlockWrong`, `UnlockKit`, `UnlockFresh`; `PhoneUnlock` | Session | 9 |
 | `/` | `Files`; `FirstRun` while no account is connected; `FirstFiles` while there are no files; `PhoneFiles` | Session + unlocked | 10, 11, 12 |
