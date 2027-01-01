@@ -46,7 +46,7 @@ These are not in `spec/11-open-questions.md`.
 - **7:** these wait for step-up: a new or removed authenticator, 10 new recovery codes, a normal change of the password. Until then, who loses the phone has only the recovery codes, and who closes the page before the codes are saved has none. Removing the authenticator must never open `POST /setup` again: that is why `setup_finished_at` is a column of its own. And a passkey of an unfinished owner must go away when the setup starts again.
 - **7, alerts** (decided by the owner on 2027-01-01, D38):
   - `PUT /alerts/rules` and `PUT /alerts/channels` need step-up. **A change there sends an alert itself, the way it was set before,** also to the old address. So nobody can switch the alarm off quietly.
-  - The owner can then correct the email address. Until then, an address with a typing mistake stays as it is.
+  - The owner can then correct the email address. Until then, one that is written right but is the wrong one (`ana` instead of `anna`) stays as it is. The new address goes through the same check as in the setup: the type `Email` in `api/src/enclave/auth/fields.py`.
   - The emails explain "the brake": three wrong codes on purpose, to sign everybody out. With a normal change of the password there is a better advice, so these texts must change.
   - `authenticator_added` then also means a new app. Its text "Enclave is set up" is wrong there.
 - **8:** fills the column `device` of the audit log.

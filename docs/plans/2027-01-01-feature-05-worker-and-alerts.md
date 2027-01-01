@@ -238,7 +238,7 @@ def is_due(plan: Plan, last_run: datetime | None, now: datetime) -> bool: ...
 
 **Known limits:**
 
-- "Sent" means that the mail server took the email, not that it arrived. An address with a typing mistake can't be changed before feature 7.
+- "Sent" means that the mail server took the email, not that it arrived. An address that is written right but is the wrong one, like `ana` instead of `anna`, can't be changed before feature 7.
 - The advice is right when the email leaves. Who reads it hours later may find it old: then the newest email counts.
 - A worker that is killed again and again by the same job counts as stopped, not as failed. Docker starts it again each time, but there is no alert about it.
 - When more than 10,000 wrong sign-ins wait, they come in more than one email. Feature 6 stops so many tries.
@@ -335,6 +335,17 @@ def is_due(plan: Plan, last_run: datetime | None, now: datetime) -> bool: ...
 - [x] **Step 3: Tests first, a slow mail server.** **11 tries in a row, and for each a run of its own, while the server takes its time for every email: 1 email. After 15 minutes one more, with 10.** The tripwire in the middle of a slow email: it arrives first.
 - [x] **Step 4: Tests first, nothing is lost.** Stopped after the sending and before the note: it comes again with the same `Message-ID`. Two runs at the same moment: one email. One email that the server always refuses, one where it hangs up, one that breaks our own code: all others go out. A dead mail server and 20 emails: one connection, not 20. The address of the owner and the moment are read when it is sent: with the tripwire or a new password between the entry and the sending, the advice is the new one. `sent_as`, `latency_ms` (also after two months) and `verified_at` are right.
 - [x] **Step 5:** Write it, see them pass, commit.
+
+### Task 5b: The setup refuses a wrong address
+
+Added by the owner on 2027-01-01, after task 5. Before, the setup took addresses like `anna@example,com`, and `mail.py` sent nothing to them.
+
+**Files:** `api/src/enclave/mail_address.py` (new), `auth/fields.py`, `alerts/mail.py`, `api/tests/unit/test_mail_address.py` (new), `api/tests/integration/test_setup.py`, `test_sign_in.py`
+
+**Produces:** `is_one_address(text: str) -> bool`
+
+- [x] **Step 1: Tests first.** The seven addresses of the owner: 422, and nothing typed is repeated. For about 200 odd addresses, the setup takes exactly those that an email goes out to. Who already has such an address can still sign in.
+- [x] **Step 2:** One function for the setup and for `mail.py`, correct the known limit in D38, commit.
 
 ### Task 6: The clock
 

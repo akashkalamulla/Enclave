@@ -10,6 +10,7 @@ from aiosmtplib import SMTP, SMTPConnectError, SMTPRecipientsRefused, SMTPRespon
 from pydantic import SecretStr
 
 from enclave.alerts.letters import Letter
+from enclave.mail_address import is_one_address
 
 # For each single answer of the mail server
 ANSWER_SECONDS = 10
@@ -82,12 +83,12 @@ class MailServer:
 
 
 def _message(letter: Letter, to: str) -> EmailMessage:
+    if not is_one_address(to):
+        # The setup refuses it too. But if it stands in the database anyway, a stranger could get the alerts
+        raise ValueError("not one email address")
     message = EmailMessage()
     message["From"] = f"Enclave <alerts@{_OUR_NAME}>"
     message["To"] = to
-    if [address.addr_spec for address in message["To"].addresses] != [to]:
-        # A comma makes two addresses of it, and a colon another one. Then a stranger would get the alerts
-        raise ValueError("not exactly one address")
     message["Subject"] = letter.subject
     message["Date"] = datetime.now(UTC)
     message["Message-ID"] = letter.message_id

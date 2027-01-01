@@ -314,6 +314,7 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
 - **Smaller rules, also with the owner's yes:**
   - The table `alert` holds only the number of the entry, without a key to `audit_event`. Nothing deletes an entry, so a key would protect nothing. But it would change how the log refuses `TRUNCATE`.
   - No email before the setup is finished, because until then everybody can type an address into `POST /setup`. The first email comes right after it, and counts as the test message of the channel.
+  - **The setup refuses an email address that no email can go out to,** like `anna@example,com`, or one with a sign that nobody sees. The setup and the sending ask the same function, so they always agree. The sign-in does not ask it: nobody who already has such an address is locked out.
   - Two more alerts have no switch: a job that failed twice, and the test alert. A test alert leaves an entry and goes the same way as a real one. At most one a minute and 10 in 24 hours.
   - A switch gets its row together with the feature that uses it. A switch that does nothing would be a false promise.
   - The bell and the side menu show the same number: the alerts that the owner has not seen. It is 0 again when Activity is opened, for all devices.
@@ -326,5 +327,5 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
   - "Delivered" means that the mail server took the email, not that it arrived.
   - The advice is right when the email leaves. Who reads it hours later may find it old. Then the newest email counts.
   - Who can read the owner's mailbox learns from an email that a password was right. So the mailbox needs a second step of its own when signing in.
-  - Until feature 7, an email address with a typing mistake can't be changed.
+  - Until feature 7, an email address that is written right but is the wrong one can't be changed, like `ana` instead of `anna`.
 - **This replaces** "after commit, it enqueues `deliver_alert`" in `04-backend.md` §7, and "high priority alerts are retried until delivered" in `02-security-model.md` §9: now every alert is.

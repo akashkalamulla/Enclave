@@ -4,6 +4,8 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
+from enclave.mail_address import is_one_address
+
 
 class Input(BaseModel):
     """The body of a request. A field with an unknown name is refused."""
@@ -11,12 +13,19 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
 
-# No spaces and no control signs: a line break could later add a line to an email
+def _one_address(text: str) -> str:
+    if not is_one_address(text):
+        raise ValueError("no email can go out to this")
+    return text
+
+
+# For the setup. No spaces and no control signs: a line break could later add a line to an email
 Email = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True, max_length=254, pattern=r"^[^@\s\x00-\x1f\x7f]+@[^@\s\x00-\x1f\x7f]+$"
     ),
+    AfterValidator(_one_address),
     Field(repr=False),
 ]
 

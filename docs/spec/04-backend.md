@@ -112,7 +112,7 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
 | `GET /setup` | public | Is the setup still open? So the page knows if it shows the setup or the sign-in (D36) |
-| `POST /setup` | public, until the first code from the app is confirmed (D36) | Create the owner: email and password. Started again, it replaces the unfinished owner and ends its session. Later also the first passkey (feature 7), the wrapped vault key and its Argon2id params (feature 9), and the trusted first device (feature 8) |
+| `POST /setup` | public, until the first code from the app is confirmed (D36) | Create the owner: email and password. An address that no email can go out to gets 422 (D38). Started again, it replaces the unfinished owner and ends its session. Later also the first passkey (feature 7), the wrapped vault key and its Argon2id params (feature 9), and the trusted first device (feature 8) |
 | `POST /auth/passkey/options` | public | WebAuthn challenge |
 | `POST /auth/passkey/verify` | public | Verify the assertion → next step (device approval or session) |
 | `POST /auth/password` | public | Email, password **and** TOTP code together (Q12). Every "no" is the same `401 wrong_sign_in`. The tripwire fires on the 3rd wrong code in a row with the correct password. After it, the answer says `next: new_password` |

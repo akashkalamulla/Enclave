@@ -240,6 +240,16 @@ async def test_with_another_server_key_it_is_an_error_and_not_a_wrong_code(
         ("email", "typed@example.com\x00"),
         ("email", "typed@example.com\r\nBcc: ben@example.com"),
         ("email", "typed@" + "e" * 249),
+        # A mail program reads another address in these, or two. So no alert would ever arrive
+        ("email", "typed@example,com"),
+        ("email", "typed,ben@example.com"),
+        ("email", "<typed@example.com>"),
+        ("email", "mailto:typed@example.com"),
+        ("email", "typed@example..com"),
+        ("email", "typed@example.com,"),
+        ("email", "typed@example.com;"),
+        # On this one Python's own reader breaks
+        ("email", "(typed@example.com):"),
         ("name", "typed"),
     ],
 )

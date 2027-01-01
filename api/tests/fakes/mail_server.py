@@ -37,6 +37,8 @@ class FakeMailServer:
         # What it does with an email that has this subject
         self.does_with: dict[str, Does] = {}
         self.received: list[EmailMessage] = []
+        # To whom the envelopes went, like "anna@example.com". Only this decides who gets an email
+        self.sent_to: list[str] = []
         self.connections = 0
         # The first word of each command, like "MAIL"
         self.heard: list[str] = []
@@ -105,7 +107,8 @@ class FakeMailServer:
                 case "EHLO":
                     await say("250-fake.invalid\r\n250 SMTPUTF8")
                 case "RCPT":
-                    address = line.strip()
+                    address = line.strip().removeprefix("RCPT TO:<").removesuffix(">")
+                    self.sent_to.append(address)
                     refused = self.does is Does.REFUSES_THE_ADDRESS
                     await say(f"550 5.1.1 nobody has this address: {address}" if refused else "250 fine")
                 case "DATA":

@@ -121,7 +121,7 @@ async def test_a_server_that_is_off(way: MailServer, server: FakeMailServer) -> 
 async def test_what_is_not_one_address_gets_no_email(
     address: str, way: MailServer, server: FakeMailServer
 ) -> None:
-    """The setup takes them. But a mail program would read two addresses in it, or another one."""
+    """A mail program would read two addresses in it, or another one. The setup refuses them too."""
     async with way.line() as line:
         with pytest.raises(MailFailed) as caught:
             await line.send(LETTER, address)

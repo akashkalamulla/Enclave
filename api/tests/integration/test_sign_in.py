@@ -40,6 +40,13 @@ async def test_the_email_may_be_typed_with_big_letters_and_spaces(app: FastAPI, 
     assert await sign_in(Browser(app), phone.code(), email=" Anna@Example.COM ") == DONE
 
 
+async def test_an_owner_whose_address_the_setup_would_refuse_today_is_not_locked_out(
+    app: FastAPI, phone: Phone, sql: Sql
+) -> None:
+    await sql("UPDATE owner SET email = 'anna@example,com'")
+    assert await sign_in(Browser(app), phone.code(), email="anna@example,com") == DONE
+
+
 async def test_every_no_is_the_same_and_leaves_its_own_trace(app: FastAPI, phone: Phone, sql: Sql) -> None:
     async def body(**changed: str) -> httpx2.Response:
         fields = {"email": EMAIL, "password": PASSWORD, "code": phone.code()} | changed
