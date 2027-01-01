@@ -262,7 +262,8 @@ async def test_every_no_is_the_same_work(
         commands.clear()
         assert await sign_in(Browser(app), code, **changed) == NO
         work.append((list(calculations), list(commands)))
-    assert len(work[0][0]) == 1 and len(work[0][1]) >= 5
+    assert len(work[0][0]) == 1 and len(work[0][1]) >= 8
+    assert sum("INSERT INTO audit_event" in command for command in work[0][1]) == 1
     assert all(one == work[0] for one in work)
 
 

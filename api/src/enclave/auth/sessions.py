@@ -19,6 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from enclave.auth.parts import ServerParts
 from enclave.db import Base, DbSession
 from enclave.errors import Denied, may_answer
+from enclave.events import Actor, Kind, record_event
 from enclave.owner import Owner
 
 # The browser takes a cookie with this beginning only if it is Secure and belongs to exactly this address
@@ -255,8 +256,14 @@ async def list_sessions(visitor: SignedIn, session: DbSession) -> SessionsBody:
 @router.post("/auth/logout", status_code=204, responses=may_answer(401, 403))
 async def log_out(visitor: AnySession, session: DbSession, response: Response) -> None:
     """Sign out this browser."""
-    await session.execute(
-        update(OwnerSession).where(OwnerSession.id == visitor.session_id).values(revoked_at=func.now())
-    )
     for name in (SESSION_COOKIE, CSRF_COOKIE):
         _set_cookie(response, name, "", max_age=0)
+    # When two requests do this at the same moment, only one of them really ends the session
+    ended = await session.scalar(
+        update(OwnerSession)
+        .where(OwnerSession.id == visitor.session_id, OwnerSession.revoked_at.is_(None))
+        .values(revoked_at=func.now())
+        .returning(OwnerSession.id)
+    )
+    if ended:
+        await record_event(session, Kind.SIGNED_OUT, Actor.OWNER)

@@ -205,11 +205,11 @@ def first_broken(entries: Sequence[Entry], before: Link) -> int | None: ...
 
 **Consumes:** `record_event`, `Kind`, `Actor`
 
-- [ ] **Step 1: Tests first, each place.** Every row of the table in section 3, and the ninth place, with exactly one entry and the right words. A refused sign-in keeps its entry, for each reason. `only_new_password` is no in a normal sign-in and yes after the tripwire, with the app and with a recovery code. A route that says `Denied` (wrong input, setup closed, the same password, no CSRF value) leaves none. When writing the entry breaks, for each place: an error 500, no cookie, and the database is as before.
-- [ ] **Step 2: Tests first, nobody can measure it.** `test_every_no_is_the_same_work` also counts the new commands, with the third wrong code in it.
-- [ ] **Step 3: Tests first, at the same moment.** Two requests sign out the same session: one entry. An old cookie that signs out again: no entry. 30 requests at once: right and wrong codes, recovery codes, signing out, a new password. All are done within 30 seconds, no error 500, no gap, the chain fits.
-- [ ] **Step 4: Nothing private.** After all places: the email address, both passwords, every code, the key and every cookie are nowhere in the two tables.
-- [ ] **Step 5:** Write it, see them pass, commit.
+- [x] **Step 1: Tests first, each place.** Every row of the table in section 3, and the ninth place, with exactly one entry and the right words. A refused sign-in keeps its entry, for each reason. `only_new_password` is no in a normal sign-in and yes after the tripwire, with the app and with a recovery code. A route that says `Denied` (wrong input, setup closed, the same password, no CSRF value) leaves none. When writing the entry breaks, for each place: an error 500, no cookie, and the database is as before.
+- [x] **Step 2: Tests first, nobody can measure it.** `test_every_no_is_the_same_work` also counts the new commands, with the third wrong code in it.
+- [x] **Step 3: Tests first, at the same moment.** Two requests sign out the same session: one entry. An old cookie that signs out again: no entry. 30 requests at once: right and wrong codes, recovery codes, signing out, a new password. All are done within 30 seconds, no error 500, no gap, the chain fits.
+- [x] **Step 4: Nothing private.** After all places: the email address, both passwords, every code, the key and every cookie are nowhere in the two tables.
+- [x] **Step 5:** Write it, see them pass, commit.
 
 ### Task 6: Read the log and check it
 

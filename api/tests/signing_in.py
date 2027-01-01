@@ -52,15 +52,18 @@ async def reasons(sql: Sql) -> list[str | None]:
 
 
 async def at_the_same_moment[T](
-    migrator: AsyncEngine, *requests: Coroutine[Any, Any, T], meanwhile: str | None = None
+    migrator: AsyncEngine,
+    *requests: Coroutine[Any, Any, T],
+    wait_for: str = "SELECT 1 FROM owner FOR UPDATE",
+    meanwhile: str | None = None,
 ) -> list[T]:
-    """Send these requests, and let them all wait for the row of the owner. Then they go on together.
+    """Send these requests, and let them all wait for one row, normally the owner's. Then they go on together.
 
     `meanwhile` is a command of somebody else, just before that. Without the waiting, the requests
     would meet only by luck, and a missing lock would stay hidden on most days.
     """
     async with migrator.begin() as somebody_else:
-        await somebody_else.execute(text("SELECT 1 FROM owner FOR UPDATE"))
+        await somebody_else.execute(text(wait_for))
         sent = [asyncio.create_task(request) for request in requests]
         async with asyncio.timeout(10):
             # PostgreSQL calls nobody when a request begins to wait, so we have to ask again and again
