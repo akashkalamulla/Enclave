@@ -10,11 +10,13 @@ services:
     secrets:
       - db_app_url
       - server_master_key
+      - redis_url
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # Not healthy, only started: signing in works without Redis too
       redis:
-        condition: service_healthy
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/v1/healthz', timeout=4)"]
       interval: 10s
@@ -76,11 +78,17 @@ services:
 
   redis:
     image: redis:8.12.2-trixie@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
-    command: ["redis-server", "--appendonly", "yes"]
+    # It gives Redis its password
+    entrypoint: ["bash", "/redis.sh"]
+    command: ["start"]
+    user: redis
+    secrets:
+      - redis_url
     volumes:
       - redisdata:/data
+      - ./docker/redis.sh:/redis.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      test: ["CMD", "bash", "/redis.sh", "ping"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -96,6 +104,8 @@ secrets:
     file: ./secrets/db_migrate_url
   server_master_key:
     file: ./secrets/server_master_key
+  redis_url:
+    file: ./secrets/redis_url
 
 volumes:
   pgdata:

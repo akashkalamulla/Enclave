@@ -15,6 +15,9 @@ services:
       target: prod
       args:
         ENCLAVE_VERSION: ${ENCLAVE_VERSION:-check}
+    environment:
+      # The same name and number as "caddy" below. The live line opens only for a page from here
+      PUBLIC_ORIGIN: http://${ENCLAVE_HOST:-localhost}:${ENCLAVE_CHECK_PORT:-8090}
     tmpfs:
       - /tmp
 

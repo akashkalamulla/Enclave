@@ -6,7 +6,7 @@ import httpx2
 from fastapi import FastAPI
 from pydantic import SecretStr
 
-from enclave.config import Settings
+from enclave.config import ServerSettings
 
 EMAIL = "anna@example.com"
 PASSWORD = "only a test password"
@@ -29,13 +29,15 @@ class Sql(Protocol):
     async def __call__(self, command: str, **values: object) -> list[Any]: ...
 
 
-# Nobody answers at this address. Tests that need the database are in tests/integration
-SETTINGS = Settings(
+# Nobody answers at these addresses. Tests that need the database are in tests/integration
+SETTINGS = ServerSettings(
     enclave_env="prod",
     enclave_version="0.1.0",
     db_app_url=SecretStr("postgresql+asyncpg://nobody:nothing@127.0.0.1:1/enclave_test"),
     # 32 zero bytes in base64
     server_master_key=SecretStr("A" * 43 + "="),
+    redis_url=SecretStr("redis://:nothing@127.0.0.1:1/1"),
+    public_origin="http://enclave.test",
 )
 
 

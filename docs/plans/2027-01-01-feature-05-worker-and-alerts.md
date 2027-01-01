@@ -297,9 +297,9 @@ def is_due(plan: Plan, last_run: datetime | None, now: datetime) -> bool: ...
 
 **Produces:** `ServerSettings` (today's `Settings` + `redis_url`, `public_origin`), `WorkerSettings` (`db_app_url`, `redis_url`, `smtp_url`, `owner_timezone`, without `server_master_key`), `load_server_settings(folder)`, `load_worker_settings(folder)`
 
-- [ ] **Step 1: Tests first, the helpers.** `dev_secrets.py` makes both new files and never changes one that is there. `check_compose.py` complains about `smtp_url` for anything but `worker`, `redis_url` for anything but `api`, `worker`, `redis`, `server_master_key` for `worker`, a `PUBLIC_ORIGIN` whose port is not the one where the page is open, and a `worker` without `restart: on-failure`.
-- [ ] **Step 2: Tests first, the settings.** A missing file is named. A wrong `redis_url`, an `smtp_url` with a password or with another beginning than `smtp://`, an unknown time zone, a `PUBLIC_ORIGIN` with a path or without `http`: the start is refused, and the value is not in the text.
-- [ ] **Step 3:** Write them. By hand: `redis-cli ping` without the password is refused, with it it works, and the password is not in `/proc/1/cmdline`. Process 1 is `redis-server`, so it ends cleanly. With another `ENCLAVE_WEB_PORT`, `PUBLIC_ORIGIN` has it too. Commit.
+- [x] **Step 1: Tests first, the helpers.** `dev_secrets.py` makes both new files and never changes one that is there. `check_compose.py` complains about `smtp_url` for anything but `worker`, `redis_url` for anything but `api`, `worker`, `redis`, `server_master_key` for `worker`, a `PUBLIC_ORIGIN` whose port is not the one where the page is open, and a `worker` without `restart: on-failure`.
+- [x] **Step 2: Tests first, the settings.** A missing file is named. A wrong `redis_url`, an `smtp_url` with a password or with another beginning than `smtp://`, an unknown time zone, a `PUBLIC_ORIGIN` with a path or without `http`: the start is refused, and the value is not in the text.
+- [x] **Step 3:** Write them. By hand: `redis-cli ping` without the password is refused, with it it works, and the password is not in `/proc/1/cmdline`. Process 1 is `redis-server`, so it ends cleanly. With another `ENCLAVE_WEB_PORT`, `PUBLIC_ORIGIN` has it too. Commit.
 
 ### Task 3: The alert is saved with its entry
 

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from enclave import audit, health
 from enclave.auth import new_password, sessions, setup, sign_in
 from enclave.auth.passwords import Passwords
-from enclave.config import Settings, load_settings
+from enclave.config import ServerSettings, load_server_settings
 from enclave.db import database_answers, make_engine
 from enclave.errors import install_error_handlers
 from enclave.logs import configure_logging
@@ -18,9 +18,11 @@ from enclave.middleware import AnswerMiddleware
 from enclave.server_key import ServerKey
 
 
-def create_app(settings: Settings | None = None, checks: Sequence[health.Check] | None = None) -> FastAPI:
+def create_app(
+    settings: ServerSettings | None = None, checks: Sequence[health.Check] | None = None
+) -> FastAPI:
     """Build the server. Each check asks one part if it works. Without a list, that is the database."""
-    settings = load_settings() if settings is None else settings
+    settings = load_server_settings() if settings is None else settings
     configure_logging(settings)
     engine = make_engine(settings.db_app_url)
     passwords = Passwords()
