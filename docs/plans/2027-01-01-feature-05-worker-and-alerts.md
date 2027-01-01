@@ -357,8 +357,8 @@ Added by the owner on 2027-01-01, after task 5. Before, the setup took addresses
 - [x] **Step 1: Tests first, `latest`.** Each plan just before, exactly at and just after its time. The owner's zone, and one with summer time in both nights of the change.
 - [x] **Step 2: Tests first, `is_due`.** It never ran: due. Ran after the newest planned time: not due. Exactly at it: not due. Missed once, missed for two weeks: due, and after one run not due. It began before the planned time and ended after it: due. The last run lies in the future: due.
 - [x] **Step 3: Explain** why slow work leaves the request, and how a queue works. **The owner's piece:** leave `TODO(human)` with a hint in `is_due`, and stop here.
-- [ ] **Step 4: Tests first, `Clock`.** Two clocks at the same moment: one run. Missed for two weeks: one run. Killed in the middle: again after 2 minutes, and not before. A job of 10 minutes is not started twice. After a sleep of an hour in the middle of a job, the same worker does not start it again. An old run that ends late changes nothing. Fails once: no entry. Twice: one. Five times: still one. Works, and fails twice again: the second one. **A job that hangs: it is stopped after its longest time, twice makes one `job_failed`, and the other jobs go on in the meantime.** `running_until` and `next_try_at` next year: it starts now.
-- [ ] **Step 5:** Write it, see them pass, commit.
+- [x] **Step 4: Tests first, `Clock`.** Two clocks at the same moment: one run. Missed for two weeks: one run. Killed in the middle: again after 2 minutes, and not before. A job of 10 minutes is not started twice. After a sleep of an hour in the middle of a job, the same worker does not start it again. An old run that ends late changes nothing. Fails once: no entry. Twice: one. Five times: still one. Works, and fails twice again: the second one. **A job that hangs: it is stopped after its longest time, twice makes one `job_failed`, and the other jobs go on in the meantime.** `running_until` and `next_try_at` next year: it starts now.
+- [x] **Step 5:** Write it, see them pass, commit.
 
 ### Task 7: The worker, and how it wakes up
 
