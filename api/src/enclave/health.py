@@ -7,6 +7,8 @@ from typing import Literal
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel
 
+from enclave.loops import within
+
 type Check = Callable[[], Awaitable[bool]]
 
 router = APIRouter()
@@ -30,20 +32,11 @@ async def run_checks(checks: Sequence[Check], seconds: float = 2.0) -> list[bool
 
     async def ask(check: Check) -> bool:
         try:
-            return await check()
+            return await within(seconds, check())
         except Exception:
             return False
 
-    if not checks:
-        return []
-    tasks = [asyncio.create_task(ask(check)) for check in checks]
-    try:
-        done, _ = await asyncio.wait(tasks, timeout=seconds)
-        return [task in done and task.result() for task in tasks]
-    finally:
-        # Told to stop, but not waited for: a connection that hangs also takes its time to close
-        for task in tasks:
-            task.cancel()
+    return await asyncio.gather(*(ask(check) for check in checks))
 
 
 @router.get("/healthz", responses={503: {"model": HealthBody, "description": "Not healthy"}})

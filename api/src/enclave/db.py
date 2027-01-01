@@ -1,17 +1,18 @@
 """The way to the database. Only this file knows how to connect."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from typing import Annotated, ClassVar
 
 from fastapi import Depends, Request
 from pydantic import SecretStr
 from sqlalchemy import DateTime, MetaData, Text, text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
 from enclave.errors import Refused
 from enclave.health import Check
+from enclave.news import News, telling_session
 
 # Every wait has an end. Otherwise one slow command could stop the whole server
 CONNECT_SECONDS = 5
@@ -63,6 +64,11 @@ def make_engine(url: SecretStr) -> AsyncEngine:
             },
         },
     )
+
+
+def make_sessions(engine: AsyncEngine, tell: Callable[[News], None]) -> async_sessionmaker[AsyncSession]:
+    """Each session calls `tell` for every entry that it has saved in the log. It must not wait."""
+    return async_sessionmaker(engine, expire_on_commit=False, sync_session_class=telling_session(tell))
 
 
 async def db_session(request: Request) -> AsyncIterator[AsyncSession]:

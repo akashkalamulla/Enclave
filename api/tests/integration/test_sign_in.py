@@ -40,6 +40,13 @@ async def test_the_email_may_be_typed_with_big_letters_and_spaces(app: FastAPI, 
     assert await sign_in(Browser(app), phone.code(), email=" Anna@Example.COM ") == DONE
 
 
+async def test_an_owner_whose_address_the_setup_would_refuse_today_is_not_locked_out(
+    app: FastAPI, phone: Phone, sql: Sql
+) -> None:
+    await sql("UPDATE owner SET email = 'anna@example,com'")
+    assert await sign_in(Browser(app), phone.code(), email="anna@example,com") == DONE
+
+
 async def test_every_no_is_the_same_and_leaves_its_own_trace(app: FastAPI, phone: Phone, sql: Sql) -> None:
     async def body(**changed: str) -> httpx2.Response:
         fields = {"email": EMAIL, "password": PASSWORD, "code": phone.code()} | changed
@@ -245,9 +252,12 @@ async def test_the_old_password_is_worth_nothing_as_soon_as_a_new_one_is_saved(
 # What nobody may notice
 
 
+@pytest.mark.parametrize("switch_on", [True, False])
 async def test_every_no_is_the_same_work(
-    app: FastAPI, phone: Phone, calculations: list[str], commands: list[str]
+    switch_on: bool, app: FastAPI, phone: Phone, sql: Sql, calculations: list[str], commands: list[str]
 ) -> None:
+    # The tripwire is always an alert, a wrong sign-in only with its switch
+    await sql("UPDATE alert_rule SET enabled = :on", on=switch_on)
     await sign_in(Browser(app), phone.code())
     used, work = phone.code(), []
     for code, changed in (
@@ -263,7 +273,8 @@ async def test_every_no_is_the_same_work(
         assert await sign_in(Browser(app), code, **changed) == NO
         work.append((list(calculations), list(commands)))
     assert len(work[0][0]) == 1 and len(work[0][1]) >= 8
-    assert sum("INSERT INTO audit_event" in command for command in work[0][1]) == 1
+    for table in ("audit_event", "alert", "alert_delivery"):
+        assert sum(f"INSERT INTO {table} " in command for command in work[0][1]) == 1
     assert all(one == work[0] for one in work)
 
 

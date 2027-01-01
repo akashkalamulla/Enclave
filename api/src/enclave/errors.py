@@ -4,6 +4,7 @@ import hashlib
 import traceback
 from typing import Any
 
+import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -11,6 +12,8 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
 from enclave.readable import ALPHABET
+
+_log = structlog.get_logger()
 
 _CODES = {404: "not_found", 405: "method_not_allowed"}
 
@@ -78,12 +81,8 @@ def error_place(exc: BaseException) -> str:
     return _spot(exc)[0]
 
 
-def error_line(exc: BaseException) -> int | None:
-    """The line in that function."""
-    return _spot(exc)[1]
-
-
 def _spot(exc: BaseException) -> tuple[str, int | None]:
+    """The place, and the line in that function."""
     spots = [
         (str(frame.f_globals.get("__name__")), frame.f_code.co_qualname, line)
         for frame, line in traceback.walk_tb(exc.__traceback__)
@@ -98,10 +97,27 @@ def _spot(exc: BaseException) -> tuple[str, int | None]:
 def error_ref(exc: BaseException) -> str:
     """The code of a bug, like "E-7Q4K". It comes from the type and the place, not from the text or the line.
     So the same bug keeps its code in the next version."""
+    exc = _itself(exc)
     kind = f"{type(exc).__module__}.{type(exc).__qualname__}"
     digest = hashlib.sha256(f"{kind}@{error_place(exc)}".encode()).digest()
     number = int.from_bytes(digest[:4])
     return "E-" + "".join(ALPHABET[(number >> shift) & 31] for shift in (15, 10, 5, 0))
+
+
+def log_bug(event: str, exc: BaseException) -> str:
+    """Write a bug into the log, and return its code. The text of the bug stays out of `prod`."""
+    exc = _itself(exc)
+    ref = error_ref(exc)
+    place, line = _spot(exc)
+    _log.error(event, ref=ref, kind=type(exc).__name__, place=place, line=line, exc_info=exc)
+    return ref
+
+
+def _itself(exc: BaseException) -> BaseException:
+    """Without the groups around it. A task group packs every error into one, also a single error."""
+    while isinstance(exc, BaseExceptionGroup) and len(exc.exceptions) == 1:
+        exc = exc.exceptions[0]
+    return exc
 
 
 def install_error_handlers(app: FastAPI) -> None:

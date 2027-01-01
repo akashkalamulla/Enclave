@@ -1,6 +1,5 @@
 import asyncio
 import re
-from collections.abc import Iterator
 from threading import Thread
 
 import database
@@ -12,6 +11,8 @@ from tries import audit, looking
 
 from enclave import audit as real_audit
 from enclave.db import make_engine
+
+pytestmark = pytest.mark.usefixtures("an_enclave_that_stays")
 
 COMMAND = re.compile(r'^ +docker compose exec postgres psql -U enclave -d enclave_test -c "([^"]+)"$', re.M)
 
@@ -44,18 +45,6 @@ class SecondWindow(audit.Hands):
             except DBAPIError as error:
                 self.results.append("refused" if "stays as it is" in str(error) else str(error))
         await engine.dispose()
-
-
-@pytest.fixture(autouse=True)
-def only_the_test_database(_migrated: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Here the script gets another database as "enclave": one that stays as it is."""
-
-    async def fingerprint() -> dict[str, str]:
-        return {"owner": "the same"}
-
-    monkeypatch.setattr(looking, "fingerprint_of_enclave", fingerprint)
-    yield
-    asyncio.run(database.rebuild())
 
 
 @pytest.fixture

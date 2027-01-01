@@ -1,5 +1,6 @@
 """What the tests need to look at the audit log."""
 
+from collections.abc import Iterable
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from itertools import cycle
@@ -47,12 +48,18 @@ def commands_after_the_log(engine: AsyncEngine) -> list[str]:
 async def fill(migrator: AsyncEngine, count: int) -> list[Entry]:
     """Put this many good entries into an empty log, one each minute, and all kinds in turn."""
     first = datetime(2027, 1, 1, tzinfo=UTC)
+    minutes = (first + timedelta(minutes=number) for number in range(count))
+    return await write(migrator, zip(minutes, cycle(Kind), strict=False))
+
+
+async def write(migrator: AsyncEngine, happened: Iterable[tuple[datetime, Kind]]) -> list[Entry]:
+    """Put good entries into an empty log: when each one happened, and what. The oldest first."""
     log: list[Entry] = []
-    for number, kind in zip(range(count), cycle(Kind), strict=False):
+    for number, (at, kind) in enumerate(happened):
         log.append(
             next_entry(
                 log[-1].link if log else START,
-                at=first + timedelta(minutes=number),
+                at=at,
                 kind=kind,
                 actor=Actor.OWNER,
                 result=kind.result,

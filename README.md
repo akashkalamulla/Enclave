@@ -2,7 +2,7 @@
 
 A private vault for your files, stored on your own cloud accounts. Only your browser can read them.
 
-**Now:** feature 1 of 18 is finished, and the backend of feature 2. Next comes the backend of the other features, then their screens: [`docs/plans/backend.md`](docs/plans/backend.md). The whole spec is in [`docs/spec/`](docs/spec/00-README.md). Enclave is not ready for real files yet.
+**Now:** feature 1 of 18 is finished, and the backend of features 2 to 5. Next comes the backend of the other features, then their screens: [`docs/plans/backend.md`](docs/plans/backend.md). The whole spec is in [`docs/spec/`](docs/spec/00-README.md). Enclave is not ready for real files yet.
 
 ## First start
 
@@ -26,7 +26,7 @@ You need Docker Desktop, and it must run. Open PowerShell in this folder.
 | `http://localhost:5173/api/v1/healthz` | The server says if it is healthy |
 | `http://localhost:8025` | The test mailbox. It catches every email that Enclave sends while you build |
 | `localhost:5434` | The test database, user and database `enclave` |
-| `localhost:6380` | Redis |
+| `localhost:6380` | Redis. Its password is in `secrets/redis_url` |
 
 Only this PC can reach these addresses.
 
@@ -37,13 +37,13 @@ Only this PC can reach these addresses.
 | `docker compose up --build` | Starts everything. `--build` also takes in changed packages |
 | `docker compose up -d --wait` | The same in the background. It ends when all parts are healthy |
 | `docker compose ps` | Shows what runs |
-| `docker compose logs -f api` | Shows what a part says, here the server |
+| `docker compose logs -f api` | Shows what a part says, here the server. `worker` is the part that sends the emails |
 | `docker compose exec postgres psql -U enclave` | Opens the database |
-| `docker compose exec api python tests/try_it.py 4` | Tries feature 4, and says every step in plain words. Without a number it shows what there is |
+| `docker compose exec api python tests/try_it.py 5` | Tries feature 5, and says every step in plain words. Without a number it shows what there is |
 | `docker compose down` | Stops everything. The data stays |
 | `docker compose down -v` | Stops everything and deletes the **test data** of the building copy, nothing else |
 
-When you save a file, the server and the page take it in by themselves.
+When you save a file, the server, the worker and the page take it in by themselves. The worker needs about 5 seconds for it.
 
 ## The way of a change
 
@@ -125,6 +125,7 @@ uv sync --project api --frozen
 | `failed to connect to the docker API` | Start Docker Desktop and wait until it is ready |
 | `port is already allocated` or `ports are not available` | Copy `.env.example` to `.env`, change that number, start again |
 | `secret file ... does not exist` | `docker compose down`, then step 1 of "First start", then start again |
+| `container enclave-dev-api-1 is unhealthy`, or the same with `worker` | `docker compose logs api` or `docker compose logs worker` says why, in the last line. If a secret file is missing: `docker compose down`, then step 1 of "First start", then start again |
 | `service "db-roles" didn't complete successfully` | `docker compose logs db-roles` says why. If a secret file is missing: `docker compose down`, then step 1 of "First start", then start again |
 | `password authentication failed for user "enclave"` in that log | The file `secrets/postgres_password` is newer than the database. Put the old one back. Or `docker compose down -v`: this deletes the test data, and the next start makes a new database |
 | `service "migrate" didn't complete successfully` | `docker compose logs migrate` says why. `Can't locate revision` means: the database is newer than the code, because you were on a newer branch. Go back to that branch, or delete the test data with `docker compose down -v` |

@@ -7,10 +7,12 @@ from alembic import context
 from sqlalchemy import Connection, text
 
 # Every file with a table must be named here. Otherwise Alembic thinks that its table is not wanted any more
+import enclave.alert_tables
 import enclave.auth.attempts
 import enclave.auth.recovery
 import enclave.auth.sessions
 import enclave.events
+import enclave.jobs
 import enclave.owner  # noqa: F401
 from enclave.config import read_secrets
 from enclave.db import LOCK_SECONDS, Base, make_engine

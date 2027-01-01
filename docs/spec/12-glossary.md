@@ -6,6 +6,7 @@
 | **AES-256-GCM** | The authenticated cipher used for chunks, names, history and server-side envelope encryption |
 | **AES-KW** | AES key wrap, used to wrap file keys with the file-wrapping key |
 | **Account code** | A short id for a storage account: **G1, G2, G3…** (Google Drive), **M1…** (MEGA). In the UI a star means a primary account, and a dashed outline means a free account |
+| **Alert** | What Enclave tells the owner about an entry of the audit log. It is saved together with the entry, and goes out over every channel that is on (D38) |
 | **Argon2id** | A memory-hard password hashing and key derivation function. Browser: passphrase → KEK (256 MiB, 3 passes). Server: owner password and recovery code hashes, share password verifiers |
 | **Audit log** | The append-only, hash-chained list of every security-relevant event (`audit_event`) |
 | **Chain verified** | `POST /audit/verify` recomputed every hash, found no break and no gap, and the last entry is the one in `audit_head` |
@@ -28,6 +29,7 @@
 | **HKDF** | A key derivation function used to derive purpose-specific working keys from the vault key |
 | **KEK (key-encryption key)** | Derived from the passphrase with Argon2id; unwraps the vault key |
 | **Label** | What an account is used for: *storage pool* or *primary account* (the column `role`) |
+| **Live line** | The WebSocket from the server to an open page. It only sends: "there is an alert", "lock", "you are signed out" |
 | **Layout** | How a segment is cut into pieces. Layout 1 cuts every chunk into two halves and works out a third part (D29) |
 | **Lock everywhere** | A server broadcast that makes every open browser drop its keys at once |
 | **Main pool** | All connected cloud accounts together: the storage pool and the primary accounts |
@@ -59,6 +61,7 @@
 | **Step-up** | A fresh passkey check (within 5 minutes) required for risky actions |
 | **Storage pool** | The accounts that fill by themselves with normal files |
 | **Test browser** | A small program in `api/tests/` that plays the page in round 1: it signs in, makes keys and encrypts, because the server can't |
+| **Timed job** | Work that the worker does at a fixed time or every few minutes. The database remembers its last run, so a missed one runs once (D38) |
 | **TOTP** | Time-based one-time password (RFC 6238): the 6-digit code from Microsoft or Google Authenticator; SHA-1, 30 s |
 | **Trusted device / trusted approver** | A device that has passed approval (trusted for 30 days); the phone app is the approver that receives approval requests |
 | **Tripwire (leaked-password)** | A correct password with 3 wrong codes in a row, or with a denied or expired approval: lock everywhere, sign out all, alert, force a new password |
@@ -66,4 +69,5 @@
 | **Vault key** | A random 256-bit key created at setup; the root of all file and name encryption; stored only wrapped (by the KEK and by the recovery key) |
 | **Vault passphrase** | What the owner types in step 3; never sent to the server |
 | **View only** | A share option that serves segments for in-browser viewing but not whole-file download (doesn't stop screenshots) |
+| **Worker** | The second program of the server. It does what a request must not wait for, like sending emails. Not the *crypto worker* in the browser |
 | **Zero-knowledge** | The server and cloud providers never have the keys or plaintext needed to read files or names |

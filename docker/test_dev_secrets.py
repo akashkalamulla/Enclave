@@ -6,7 +6,7 @@ from unittest import mock
 
 from dev_secrets import make_missing
 
-NAMES = ["postgres_password", "db_app_url", "db_migrate_url", "server_master_key"]
+NAMES = ["postgres_password", "db_app_url", "db_migrate_url", "server_master_key", "redis_url", "smtp_url"]
 ADDRESS = r"^postgresql\+asyncpg://%s:[A-Za-z0-9_-]{40,}@postgres:5432/enclave$"
 
 
@@ -35,11 +35,17 @@ class MakeMissing(unittest.TestCase):
         make_missing(self.folder)
         self.assertEqual(len(base64.b64decode((self.folder / "server_master_key").read_text(), validate=True)), 32)
 
+    def test_redis_gets_a_password_and_the_test_mailbox_needs_none(self) -> None:
+        make_missing(self.folder)
+        self.assertRegex((self.folder / "redis_url").read_text(), r"^redis://:[A-Za-z0-9_-]{40,}@redis:6379/0$")
+        self.assertEqual((self.folder / "smtp_url").read_text(), "smtp://mailpit:1025")
+
     def test_two_folders_get_different_secrets(self) -> None:
         make_missing(self.folder)
         with tempfile.TemporaryDirectory() as other:
             make_missing(Path(other))
-            for name in NAMES:
+            # The address of the test mailbox is the same for everybody
+            for name in set(NAMES) - {"smtp_url"}:
                 self.assertNotEqual((self.folder / name).read_text(), (Path(other) / name).read_text())
 
     def test_a_file_that_is_there_never_changes(self) -> None:

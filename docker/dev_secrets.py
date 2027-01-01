@@ -27,6 +27,9 @@ FILES: dict[str, Callable[[], str]] = {
     "db_app_url": lambda: _database_address("enclave_app"),
     "db_migrate_url": lambda: _database_address("enclave_migrate"),
     "server_master_key": _key,
+    "redis_url": lambda: f"redis://:{_password()}@redis:6379/0",
+    # The test mailbox. It takes every email without a sign-in
+    "smtp_url": lambda: "smtp://mailpit:1025",
 }
 
 

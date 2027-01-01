@@ -18,7 +18,10 @@ enclave/
 ├── .env.example              # copy to .env; non-secret settings only
 ├── secrets/                  # git-ignored secret files, mounted with Compose `secrets:`
 ├── docker/
-│   └── db-roles.sh           # makes the roles enclave_app, enclave_migrate and the enclave_test DB, at every start (D35)
+│   ├── db-roles.sh           # makes the roles enclave_app, enclave_migrate and the enclave_test DB, at every start (D35)
+│   ├── redis.sh              # starts Redis with its password, which stands on no command line
+│   ├── dev_secrets.py        # makes the secret files that are missing
+│   └── check_compose.py      # checks the Compose files: open ports, who gets which secret
 ├── docs/
 │   ├── plan.md               # links into the spec
 │   ├── frontend-plan.md      # links into the spec, for the pages
@@ -37,16 +40,17 @@ enclave/
 | Service | In development | In production |
 | --- | --- | --- |
 | `api` | FastAPI with auto-reload; `./api/src` mounted in; port 8000 internal | `prod` image target, non-root, read-only filesystem |
-| `worker` | Same image as `api`, runs the Taskiq worker (from feature 5) | Same |
+| `worker` | Same image as `api`, runs the Taskiq worker and the clock for timed jobs (from feature 5). When it dies, Docker starts it again (`restart: on-failure`) | Same |
 | `web` | Vite dev server on `http://localhost:5173`; `./web` mounted, `node_modules` in a named volume | No service: Caddy serves the static build |
 | `postgres` | Port 5434 bound to `127.0.0.1` only (for `psql` and GUI tools). Other programs on the owner's PC use 5432 and 5433 | Internal network only, data on an encrypted disk |
-| `redis` | Port 6380 bound to `127.0.0.1` only. Another project on the owner's PC uses 6379 | Internal only; append-only file on so queued jobs survive restarts |
+| `redis` | Port 6380 bound to `127.0.0.1` only. Another project on the owner's PC uses 6379. It has a password (`docker/redis.sh`) | Internal only, with a password; append-only file on so queued jobs survive restarts |
 | `mailpit` | Catches all outgoing email; inbox at `http://localhost:8025` | Not used: real SMTP |
 | `caddy` | Not used | The only public service: ports 80 and 443, automatic HTTPS |
 
 **Dev details:**
 
 - **One origin in the browser.** Vite forwards `/api` and the WebSocket to `http://api:8000`, so the browser sees a single origin, as it will behind Caddy. Cookies behave the same, and **passkeys work on `localhost` without HTTPS** (`WEBAUTHN_RP_ID=localhost`).
+- **`PUBLIC_ORIGIN` follows the ports in `.env`,** because the live line takes only the exact address of the page (D38). `check_compose.py` watches that.
 - If saved changes don't show up on Windows or macOS bind mounts, turn on file-watch polling in `vite.config.ts`.
 - **Three Compose files.**
   - `compose.yaml` holds what both environments share.
@@ -65,11 +69,11 @@ enclave/
 | `postgres_password` | Admin password of the database | `docker compose run --rm tools python /docker/dev_secrets.py` |
 | `db_app_url` | asyncpg URL for `enclave_app` | The same command |
 | `db_migrate_url` | asyncpg URL for `enclave_migrate` | The same command |
-| `redis_url` | Redis URL | Write by hand |
+| `redis_url` | Redis URL with the password of Redis | The same command |
 | `server_master_key` | 32 random bytes (base64) wrapping per-credential data keys | The same command |
 | `audit_signing_key` | Ed25519 private key (PEM) | `openssl genpkey -algorithm ed25519` |
 | `vapid_private_key` | Web Push private key (public key goes in `.env`) | `npx web-push generate-vapid-keys` or py_vapid |
-| `smtp_url` | SMTP URL (dev: `smtp://mailpit:1025`) | Write by hand |
+| `smtp_url` | SMTP URL (dev: `smtp://mailpit:1025`). Only the worker gets it | The same command |
 | `maxmind_license_key` | GeoLite2 download key | Free MaxMind account |
 
 The Google OAuth client ID and secret are **not** files. They're entered in the UI (AddAccount, step A) and stored envelope-encrypted.
@@ -137,6 +141,6 @@ One Docker Compose stack on a small VPS or home server, built from the same file
 - **Images:** official base images pinned by digest; rebuilt when updates land.
 - **Upgrades:** pull the new images, run `alembic upgrade head` in a one-off container (migrate role), then restart `api` and `worker`.
 - **Backups:** nightly `pg_dump`, encrypted with `age`, copied off the server, with a **monthly restore test**. Files are already spread across Google and MEGA. The database backup is what lets you find and rebuild them, so without it the pieces are unusable.
-- **Monitoring:** Prometheus metrics and OpenTelemetry traces stay on the internal network. Alert when a job fails twice or an account stops responding.
+- **Monitoring:** Prometheus metrics and OpenTelemetry traces stay on the internal network. Alert when a job fails twice in a row (once, until it has worked again; D38) or an account stops responding.
 - **Container hardening:** non-root users, read-only root filesystems, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, and tmpfs only where needed (spool on its own capped volume).
 - **Clock:** NTP kept in sync (TOTP and WebAuthn depend on it).

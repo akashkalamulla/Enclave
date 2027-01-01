@@ -115,7 +115,7 @@ interface CryptoWorker {
 
 **Search "runs on this device".** After unlock, `GET /folders/tree` and paged file lists are decrypted in the worker into an **in-memory index** (names, folder paths, types). Ctrl K searches it. The index is dropped on lock **(proposed)**.
 
-**Live events.** One WebSocket (`/api/v1/ws`) after sign-in. It reconnects with back-off and refetches what's on screen after a reconnect.
+**Live events.** One WebSocket (`/api/v1/ws`) after sign-in. The page opens the line first and then loads what is on the screen, also after a reconnect. In the other order it would miss what happens in between. **What the page loads by itself is no click:** it sends the header `X-No-Click: 1` with every request that nobody clicked for, like a refetch after a live event. Otherwise a session would never end while somebody tries passwords (D38). The line only sends: a page that writes into it is cut off.
 
 | Event | App reaction |
 | --- | --- |
@@ -123,10 +123,19 @@ interface CryptoWorker {
 | `upload.progress`, `segment.stored` | Update the transfers panel |
 | `move.progress` | Update the "Moving files" banner and the repair window |
 | `account.changed` | Refetch the accounts; update the Main pool page and the meter in the side menu |
-| `alert.new` | Toast; refetch Activity; bump the bell badge |
+| `alert.new` | Toast; refetch Activity and the number at the bell and in the side menu |
 | `files.changed` | Refetch that folder |
 | `vault.lock_everywhere` | Lock immediately |
-| `session.revoked` | Sign out |
+| `session.revoked` | Lock and sign out. Then the server closes the line, with the number 4401 |
+
+| The line closes with | App reaction |
+| --- | --- |
+| 4401 | The session has ended. Sign out, and don't connect again |
+| 1011 | A bug in the server. The reason is its code, like `E-7Q4K`. Connect again |
+| 1013 | The database does not answer right now. Connect again |
+| Another number, or none | Connect again |
+
+**Connecting again:** after 1, 2, 4 and then more seconds, at most 60, each time a little more or less, so that all tabs don't come at the same moment. The browser does not tell a page why a line did not open. So the page also loads the number at the bell after each try, with `X-No-Click: 1`: a `401` there says that the session has ended.
 
 **Errors handled the same way everywhere:**
 

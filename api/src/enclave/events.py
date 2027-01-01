@@ -1,4 +1,7 @@
-"""The audit log: every security event leaves an entry that stays for ever (D37)."""
+"""The audit log: every security event leaves an entry that stays for ever (D37).
+
+Some entries are also an alert. Both are saved together, so no alert gets lost (D38).
+"""
 
 from dataclasses import asdict
 from datetime import datetime
@@ -10,20 +13,27 @@ from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     Index,
+    Select,
     SmallInteger,
+    exists,
     func,
     insert,
     literal,
+    or_,
     select,
     text,
+    true,
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from enclave.chain import Link, next_entry
+from enclave.alert_tables import Alert, AlertChannel, AlertDelivery, AlertRule, Switch, Tell
+from enclave.chain import Entry, Link, next_entry
 from enclave.db import Base
+from enclave.news import News, keep
+from enclave.owner import Owner
 
 
 class Group(StrEnum):
@@ -41,33 +51,40 @@ class Result(StrEnum):
 
 
 class Actor(StrEnum):
-    """Who did it. UNKNOWN is everybody who is not signed in, also the owner with a typing mistake."""
+    """Who did it. UNKNOWN is everybody who is not signed in, also the owner with a typing mistake.
+    SYSTEM is Enclave itself."""
 
     OWNER = auto()
     UNKNOWN = auto()
+    SYSTEM = auto()
 
 
 class Kind(StrEnum):
-    """What can happen. The group and the result belong to the kind, so no caller can mix them up."""
+    """What can happen. Its group, its result and its alert belong to it, so no caller can mix them up."""
 
     group: Group
     result: Result
+    # Does the owner get an alert about it? Always, never, or as this switch stands
+    alert: Switch | Tell
 
-    def __new__(cls, word: str, group: Group, result: Result) -> Self:
+    def __new__(cls, word: str, group: Group, result: Result, alert: Switch | Tell) -> Self:
         kind = str.__new__(cls, word)
         kind._value_ = word
         kind.group = group
         kind.result = result
+        kind.alert = alert
         return kind
 
-    SETUP_STARTED = "setup_started", Group.KEYS_SETTINGS, Result.OK
-    AUTHENTICATOR_ADDED = "authenticator_added", Group.KEYS_SETTINGS, Result.OK
-    PASSWORD_CHANGED = "password_changed", Group.KEYS_SETTINGS, Result.OK
-    SIGNED_IN = "signed_in", Group.SIGN_INS, Result.ALLOWED
-    RECOVERY_CODE_USED = "recovery_code_used", Group.SIGN_INS, Result.ALLOWED
-    SIGN_IN_REFUSED = "sign_in_refused", Group.SIGN_INS, Result.FAILED
-    TRIPWIRE_FIRED = "tripwire_fired", Group.SIGN_INS, Result.BLOCKED
-    SIGNED_OUT = "signed_out", Group.SIGN_INS, Result.OK
+    SETUP_STARTED = "setup_started", Group.KEYS_SETTINGS, Result.OK, Tell.NEVER
+    AUTHENTICATOR_ADDED = "authenticator_added", Group.KEYS_SETTINGS, Result.OK, Tell.ALWAYS
+    PASSWORD_CHANGED = "password_changed", Group.KEYS_SETTINGS, Result.OK, Tell.ALWAYS
+    SIGNED_IN = "signed_in", Group.SIGN_INS, Result.ALLOWED, Switch.SIGN_IN
+    RECOVERY_CODE_USED = "recovery_code_used", Group.SIGN_INS, Result.ALLOWED, Tell.ALWAYS
+    SIGN_IN_REFUSED = "sign_in_refused", Group.SIGN_INS, Result.FAILED, Switch.SIGN_IN_FAILED
+    TRIPWIRE_FIRED = "tripwire_fired", Group.SIGN_INS, Result.BLOCKED, Tell.ALWAYS
+    SIGNED_OUT = "signed_out", Group.SIGN_INS, Result.OK, Tell.NEVER
+    TEST_ALERT = "test_alert", Group.KEYS_SETTINGS, Result.OK, Tell.ALWAYS
+    JOB_FAILED = "job_failed", Group.KEYS_SETTINGS, Result.FAILED, Tell.ALWAYS
 
 
 class AuditEvent(Base):
@@ -118,7 +135,7 @@ class AuditHead(Base):
 async def record_event(
     session: AsyncSession, kind: Kind, actor: Actor, **details: StrEnum | int | bool | UUID
 ) -> None:
-    """Write one entry. It is saved together with what the request did, or not at all.
+    """Write one entry, and its alert. They are saved together with what the request did, or not at all.
 
     Call it last: until the request is saved, everybody else who wants to write an entry waits. And a request
     that then asks for another row could wait for somebody who waits for this one.
@@ -147,8 +164,37 @@ async def record_event(
         result=kind.result,
         details=before.details,
     )
-    await session.execute(insert(AuditEvent).values(asdict(entry)))
+    is_alert = (await session.execute(_add(entry, kind.alert))).scalar_one()
     await session.execute(update(AuditHead).values(seq=entry.seq, hash=entry.hash))
+    keep(session, News(entry.seq, kind, is_alert))
+
+
+def _add(entry: Entry, alert: Switch | Tell) -> Select[bool]:
+    """Add the entry, its alert, and one delivery for each channel that is on. The answer: is it an alert?
+
+    One command, and for every kind the same words: only the values are different. So the time it takes
+    tells nobody that the tripwire has just fired.
+    """
+    added = insert(AuditEvent).values(asdict(entry)).returning(AuditEvent.seq).cte("added")
+    # Until the setup is finished, everybody can type an address there, and nobody may get an email
+    setup_is_finished = exists().where(Owner.setup_finished_at.is_not(None))
+    # No switch has the name "always" or "never", so for these two nothing is found
+    switched_on = exists().where(AlertRule.name == alert, AlertRule.enabled)
+    wanted = or_(literal(alert is Tell.ALWAYS), switched_on)
+    told = (
+        insert(Alert)
+        .from_select(["audit_seq"], select(added.c.seq).where(setup_is_finished, wanted))
+        .returning(Alert.audit_seq)
+        .cte("told")
+    )
+    ways = (
+        select(told.c.audit_seq, AlertChannel.id)
+        .select_from(told)
+        .join(AlertChannel, true())
+        .where(AlertChannel.enabled)
+    )
+    sent = insert(AlertDelivery).from_select(["audit_seq", "channel_id"], ways).cte("sent")
+    return select(exists(select(told.c.audit_seq))).add_cte(sent)
 
 
 def _refuse_private(name: str, value: object) -> None:

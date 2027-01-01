@@ -1,4 +1,5 @@
-"""A second small server for trying. It uses only the test database, and keys that are only for tests."""
+"""A second small server for trying. It uses only the test database and the Redis for tests, and keys that
+are only for tests."""
 
 import logging
 import time
@@ -7,6 +8,7 @@ from contextlib import contextmanager
 from threading import Thread
 
 import database
+import redis_server
 import structlog
 import uvicorn
 from helpers import SETTINGS
@@ -17,7 +19,8 @@ from enclave.main import create_app
 @contextmanager
 def running_server(clock: Callable[[], float]) -> Iterator[str]:
     """Its address. It runs in a thread of its own, so Ctrl+C still belongs to the owner."""
-    app = create_app(SETTINGS.model_copy(update={"db_app_url": database.address("db_app_url")}))
+    own = {"db_app_url": database.address("db_app_url"), "redis_url": redis_server.address()}
+    app = create_app(SETTINGS.model_copy(update=own))
     app.state.clock = clock
     # Between the words for the owner, only its errors are interesting
     structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.ERROR))

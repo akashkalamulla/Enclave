@@ -54,10 +54,15 @@ async def owners_in_enclave() -> int:
 
 
 async def fingerprint_of_enclave() -> dict[str, str]:
-    """One value for each table of the database "enclave". It changes when any row changes."""
+    """One value for each table of the database "enclave". It changes when any row changes.
+
+    Only `timed_job` is left out: the owner's own worker writes there every minute.
+    """
     prints: dict[str, str] = {}
     async with connected(address_of_enclave("db_migrate_url")) as connection:
-        tables = await connection.scalars(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'"))
+        tables = await connection.scalars(
+            text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'timed_job'")
+        )
         for table in list(tables):
             rows = f"SELECT md5(string_agg(t::text, '|' ORDER BY t::text)) FROM \"{table}\" AS t"
             prints[table] = await connection.scalar(text(rows)) or "no rows"

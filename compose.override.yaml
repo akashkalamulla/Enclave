@@ -6,6 +6,8 @@ services:
     environment:
       ENCLAVE_ENV: dev
       ENCLAVE_VERSION: dev
+      # The same number as the port of "web" below. The live line opens only for a page from here
+      PUBLIC_ORIGIN: http://localhost:${ENCLAVE_WEB_PORT:-5173}
     secrets:
       # Only here: the tests make tables. The real build never gives it to the server
       - db_migrate_url
@@ -15,6 +17,15 @@ services:
       # So that a test can compare it, and a command can write it
       - ./api/openapi.json:/app/openapi.json
       - ./api/alembic:/app/alembic
+
+  worker:
+    build:
+      target: dev
+    environment:
+      ENCLAVE_ENV: dev
+      ENCLAVE_VERSION: dev
+    volumes:
+      - ./api/src:/app/src
 
   migrate:
     build:

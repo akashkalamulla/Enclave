@@ -72,9 +72,9 @@ flowchart TB
 | **Service Worker** | Browser | Answers `/stream/{fileId}` and download URLs by fetching and decrypting segments; receives Web Push; caches the app shell | Caches API responses or decrypted data |
 | **Caddy** | Server (prod only) | TLS (automatic certificates), HSTS, CSP and other headers, serves the static SPA, proxies `/api` | — |
 | **FastAPI api** | Server | Auth and sessions, vault key storage, folders and files metadata, upload intake, segment streaming (rebuilds from pieces), shares, security settings, audit, WebSocket events | Sees plaintext; stores credentials unencrypted |
-| **Taskiq worker** | Server | Background jobs: distribute segments to clouds, moves and repairs, integrity check, bin purge, token refresh, quota sync, share expiry, blocklist refresh, audit signing, alert delivery | Runs inside a request |
+| **Taskiq worker** | Server | Background jobs: distribute segments to clouds, moves and repairs, integrity check, bin purge, token refresh, quota sync, share expiry, blocklist refresh, audit signing, alert delivery. Its clock starts the timed jobs, and the database decides which one is due | Runs inside a request; gets the server key before it needs it |
 | **PostgreSQL** | Server | All structured state and the audit log | Holds plaintext names or contents |
-| **Redis** | Server | Taskiq broker, lockout and rate-limit counters, device-approval channels, pub/sub for WebSocket fan-out | Holds anything durable that isn't recoverable (AOF on) |
+| **Redis** | Server | Taskiq broker, lockout and rate-limit counters, device-approval channels, pub/sub for WebSocket fan-out. It has a password | Holds the only copy of something that matters: which alerts wait and when a timed job last ran stands in PostgreSQL (D38). AOF on |
 | **Upload spool** | Server disk (capped) | Holds encrypted chunks until their pieces are uploaded and verified; 5 GB at most | Holds plaintext; is used by moves |
 | **Storage adapters** | Inside api and worker | One interface over Google Drive, MEGA account and MEGA S4 | Leak which provider to the rest of the code |
 | **Phone app (PWA)** | Owner's phone | Approves new devices, receives alerts, lock and sign out everywhere, browse and play | — |
@@ -339,11 +339,11 @@ Only Caddy is exposed. The api, worker, postgres and redis services sit on an in
   - `429` → too many tries.
   - `409` → conflict (e.g. a folder move into itself). For storage, `{"code": "no_place"}`, `"no_room"` or `"pool_too_small"`, with the numbers for the window: the GB or the accounts that are missing.
   - `422` → validation failure.
-- **Live events** go over one WebSocket per signed-in browser, fanned out through Redis pub/sub:
+- **Live events** go over one WebSocket per signed-in browser, fanned out through Redis pub/sub. It only sends, and it holds no names: an id or a number, and the page asks the API for the rest. It is no click, so it keeps no session alive (D38):
   - `device.approval_requested`
   - `upload.progress`
   - `segment.stored`
-  - `alert.new`
+  - `alert.new` (the kind and the number of the entry)
   - `files.changed`
   - `move.progress` (with the id of the move job)
   - `account.changed`

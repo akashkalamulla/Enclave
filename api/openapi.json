@@ -649,6 +649,217 @@
           }
         }
       }
+    },
+    "/api/v1/alerts/unseen": {
+      "get": {
+        "summary": "Count Unseen",
+        "description": "The alerts that the owner has not seen yet.",
+        "operationId": "count_unseen_api_v1_alerts_unseen_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnseenBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/seen": {
+      "put": {
+        "summary": "Note Seen",
+        "description": "The owner has seen all alerts up to this number, on every device. It never goes back.",
+        "operationId": "note_seen_api_v1_alerts_seen_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Seen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/channels": {
+      "get": {
+        "summary": "List Channels",
+        "description": "The ways on which alerts go to the owner.",
+        "operationId": "list_channels_api_v1_alerts_channels_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelsBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/rules": {
+      "get": {
+        "summary": "List Rules",
+        "description": "How the switches under \"Alert me when\" stand.",
+        "operationId": "list_rules_api_v1_alerts_rules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/test": {
+      "post": {
+        "summary": "Send Test",
+        "description": "A test alert goes the same way as a real one. This answer does not wait for it.",
+        "operationId": "send_test_api_v1_alerts_test_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -662,6 +873,77 @@
         ],
         "title": "AuthMethod",
         "description": "How this session began. The second and the third one also needed the password."
+      },
+      "ChannelBody": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting"
+          },
+          "last_sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sent At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "address",
+          "enabled",
+          "verified_at",
+          "waiting",
+          "last_sent_at"
+        ],
+        "title": "ChannelBody",
+        "description": "`waiting`: so many alerts have not gone out yet. `verified_at`: when the first one did."
+      },
+      "ChannelsBody": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelBody"
+            },
+            "type": "array",
+            "title": "Channels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channels"
+        ],
+        "title": "ChannelsBody"
       },
       "EntryBody": {
         "properties": {
@@ -725,6 +1007,21 @@
           "hash": {
             "type": "string",
             "title": "Hash"
+          },
+          "alert": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "waiting",
+                  "sent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert"
           }
         },
         "type": "object",
@@ -738,10 +1035,11 @@
           "ip",
           "country",
           "details",
-          "hash"
+          "hash",
+          "alert"
         ],
         "title": "EntryBody",
-        "description": "The words are plain texts here. Somebody who changed the log can write anything into it,\nand then the page must still open."
+        "description": "The words are plain texts here. Somebody who changed the log can write anything into it,\nand with most of it the page still opens. Not with all of it: an impossible time, for example,\ngives an error 500. See the known limits in docs/features/04-audit-log.md.\n\n`alert`: how far the message to the owner about this entry is. Empty: there is none."
       },
       "ErrorBody": {
         "properties": {
@@ -995,6 +1293,55 @@
         "title": "RecoveryCodes",
         "description": "Only this one answer ever shows them."
       },
+      "RuleBody": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Switch"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "enabled"
+        ],
+        "title": "RuleBody"
+      },
+      "RulesBody": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleBody"
+            },
+            "type": "array",
+            "title": "Rules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rules"
+        ],
+        "title": "RulesBody"
+      },
+      "Seen": {
+        "properties": {
+          "up_to": {
+            "type": "integer",
+            "exclusiveMaximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Up To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "up_to"
+        ],
+        "title": "Seen"
+      },
       "SessionBody": {
         "properties": {
           "id": {
@@ -1076,6 +1423,41 @@
         ],
         "title": "SignedInBody",
         "description": "`new_password`: the tripwire has fired. This session can only set a new password."
+      },
+      "Switch": {
+        "type": "string",
+        "enum": [
+          "sign_in",
+          "sign_in_failed"
+        ],
+        "title": "Switch",
+        "description": "The switches under \"Alert me when\" on the page Security. Each one is a row in `alert_rule`."
+      },
+      "UnseenBody": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "newest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "newest"
+        ],
+        "title": "UnseenBody",
+        "description": "`newest` is the number of the newest alert. Send it as `up_to` when the owner has seen them all."
       },
       "VerifyBody": {
         "properties": {

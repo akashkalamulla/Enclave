@@ -1,0 +1,8 @@
+{
+  "about": "What the live line says to an open page, word for word. The tests of the page read the same file.",
+  "messages": [
+    { "event": "alert.new", "kind": "sign_in_refused", "seq": 1 },
+    { "event": "vault.lock_everywhere" },
+    { "event": "session.revoked" }
+  ]
+}

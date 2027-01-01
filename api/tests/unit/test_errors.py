@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.types import Message, Receive, Scope, Send
 
 from enclave import health
-from enclave.errors import Busy, error_place, error_ref
+from enclave.errors import Busy, error_place, error_ref, log_bug
 from enclave.logs import configure_logging
 from enclave.main import create_app
 from enclave.middleware import AnswerMiddleware
@@ -158,5 +158,35 @@ def test_the_same_bug_keeps_its_code() -> None:
     assert error_ref(caught(open_a, "one")) != error_ref(caught(open_b, "one"))
 
 
+def test_a_bug_without_a_request_has_a_code_in_the_log_too(capsys: pytest.CaptureFixture[str]) -> None:
+    """The worker and the live line have nobody to answer. But the owner finds the code in the log."""
+    configure_logging(SETTINGS)
+    bug = caught(open_a, "holiday.jpg")
+    ref = log_bug("job_broke", bug)
+    assert ref == error_ref(bug)
+    line = log_lines(capsys)["job_broke"]
+    assert (line["ref"], line["kind"], line["level"]) == (ref, "ValueError", "error")
+    assert line["place"] == error_place(bug) and isinstance(line["line"], int)
+    assert "holiday" not in json.dumps(line)
+
+
 def test_an_error_that_was_never_raised_has_a_code_too() -> None:
     assert error_place(ValueError("holiday.jpg")) == "unknown"
+
+
+def test_a_bug_keeps_its_code_when_a_group_carries_it(capsys: pytest.CaptureFixture[str]) -> None:
+    """A task group packs every error into a group. Its own place and kind would say nothing."""
+
+    def packed(text: str) -> None:
+        raise ExceptionGroup("tasks", [ExceptionGroup("inside", [caught(open_a, text)])])
+
+    configure_logging(SETTINGS)
+    bug = caught(open_a, "holiday.jpg")
+    assert log_bug("job_broke", caught(packed, "holiday.jpg")) == error_ref(bug)
+    line = log_lines(capsys)["job_broke"]
+    assert (line["kind"], line["place"]) == ("ValueError", error_place(bug))
+
+
+def test_a_group_with_two_bugs_is_a_bug_of_its_own() -> None:
+    both = ExceptionGroup("tasks", [caught(open_a, "one"), caught(open_b, "one")])
+    assert error_ref(both) not in {error_ref(caught(open_a, "one")), error_ref(caught(open_b, "one"))}

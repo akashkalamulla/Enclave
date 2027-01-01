@@ -1,12 +1,15 @@
 """Helpers that many tests share. They call the server directly, without a network."""
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 import httpx2
 from fastapi import FastAPI
 from pydantic import SecretStr
 
-from enclave.config import Settings
+from enclave.config import ServerSettings
+from enclave.events import Actor, Kind, record_event
 
 EMAIL = "anna@example.com"
 PASSWORD = "only a test password"
@@ -29,14 +32,29 @@ class Sql(Protocol):
     async def __call__(self, command: str, **values: object) -> list[Any]: ...
 
 
-# Nobody answers at this address. Tests that need the database are in tests/integration
-SETTINGS = Settings(
+# Nobody answers at these addresses. Tests that need the database are in tests/integration
+SETTINGS = ServerSettings(
     enclave_env="prod",
     enclave_version="0.1.0",
     db_app_url=SecretStr("postgresql+asyncpg://nobody:nothing@127.0.0.1:1/enclave_test"),
     # 32 zero bytes in base64
     server_master_key=SecretStr("A" * 43 + "="),
+    redis_url=SecretStr("redis://:nothing@127.0.0.1:1/1"),
+    public_origin="http://enclave.test",
 )
+
+
+async def until(question: Callable[[], Awaitable[object]], seconds: float = 10) -> None:
+    """Wait until the answer is yes. For everything that happens in the background and calls nobody."""
+    async with asyncio.timeout(seconds):
+        while not await question():  # noqa: ASYNC110
+            await asyncio.sleep(0.02)
+
+
+async def happens(app: FastAPI, kind: Kind) -> None:
+    """Write an entry in the log, without the steps that lead to it in real life."""
+    async with app.state.sessions.begin() as session:
+        await record_event(session, kind, Actor.OWNER)
 
 
 def _client(app: FastAPI) -> httpx2.AsyncClient:

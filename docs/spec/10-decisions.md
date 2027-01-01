@@ -298,3 +298,34 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
   - The check names only the first break. A broken log stays broken.
 - **Accepted for a short time:** until feature 6, everybody who can reach the sign-in can make the log longer. Today that is only the owner's PC.
 - **This adds to** D17, and replaces "every blocked request gets an audit event" in `02-security-model.md`.
+
+## D38 · Alerts: saved with their entry, few emails, and advice that fits the moment
+
+- **Context:** D17 and D37 say how every event gets into the log. Nobody had said what happens to its alert when a part is off, how many emails a row of wrong sign-ins makes, what an email says, or what a timed job does that was missed while the PC slept. And the spec put an alert into the queue only after the saving: when the server stops between the two, this alert is lost.
+- **Decision (owner, 2027-01-01):**
+  1. **No alert gets lost.** It is saved together with its entry in the log, and Redis only wakes the worker up. When Redis, the worker or the mail server is off, the alert waits in the database. It is tried again after 1, 2, 5, 10 and then every 15 minutes, until it is delivered. At worst it comes twice. The email says when it happened, not when it was sent.
+  2. **Wrong sign-ins don't fill the mailbox.** The first one sends an email at once. The next ones are collected: at most one email every 15 minutes, with the number of tries. **Two kinds count apart, each with its own 15 minutes:** tries with a wrong password or email address, and tries where the password was right. So the first try with the right password never waits, also when a thief tried wrong ones before. An email that is on its way counts too, so fast tries still make only one. The tripwire never waits.
+  3. **Always on, without a switch:** the tripwire, a used recovery code, a new owner password, a new authenticator. The others have a switch and start as in `design/Security.png`. Signing out sends nothing. What counts is how the switches stood when the entry was written.
+  4. **An email says in plain words** what happened, when (in the owner's time zone), and what to do if it was not the owner. It never holds a password, a code, an email address or a file name. **It never holds a link,** so the owner knows that an email with a link is a fake.
+  5. **It says when the password was right** and only the code was wrong. The answer on the page stays the same general "no" (D36).
+  6. **The advice fits the moment when the email is sent,** not only its entry. After the tripwire, who signs in first chooses the new password: then the email says "sign in now, and choose a new password yourself". When the password was changed after the event, it says that, and that there is nothing to do if that was the owner. Otherwise it explains how to sign everybody out at once.
+  7. **A timed job that was missed runs once** when the PC is back, not once for every missed time. A job that was stopped in the middle starts again by itself, and it does no harm when a job runs twice. The last run stands in the database, and the database decides who starts a job. So two clocks at the same moment never start it twice.
+  8. **A timed job has a longest time.** After it, the job is stopped and counts as failed. A job that fails twice in a row makes one alert, and the next one only after it has worked again.
+- **Smaller rules, also with the owner's yes:**
+  - The table `alert` holds only the number of the entry, without a key to `audit_event`. Nothing deletes an entry, so a key would protect nothing. But it would change how the log refuses `TRUNCATE`.
+  - No email before the setup is finished, because until then everybody can type an address into `POST /setup`. The first email comes right after it, and counts as the test message of the channel.
+  - **The setup refuses an email address that no email can go out to,** like `anna@example,com`, or one with a sign that nobody sees. The setup and the sending ask the same function, so they always agree. The sign-in does not ask it: nobody who already has such an address is locked out.
+  - Two more alerts have no switch: a job that failed twice, and the test alert. A test alert leaves an entry and goes the same way as a real one. At most one a minute and 10 in 24 hours.
+  - A switch gets its row together with the feature that uses it. A switch that does nothing would be a false promise.
+  - The bell and the side menu show the same number: the alerts that the owner has not seen. It is 0 again when Activity is opened, for all devices.
+  - "Alerted" in the log means that the alert was delivered. The entry itself can't be changed, so this stands in `alert_delivery`.
+  - The live line only sends: the kind and the number of an entry, and what a page must do at once (lock, sign out). It is only for who is fully signed in, and it checks `Origin` exactly, with the port. An open line is no click. Neither is a request with the header `X-No-Click`, which the page sends with everything that it loads by itself.
+  - Only the worker gets `smtp_url`, and it gets no `server_master_key`. Redis has a password. Results of jobs are not saved there: Taskiq would read them as pickle, and then who can write into Redis could run code in Enclave.
+  - A time in the database that lies in the future, because the clock was wrong, holds back no alert and no job.
+  - When the worker dies, Docker starts it again (`restart: on-failure`). Otherwise no alert could tell the owner that it is dead.
+- **The known limits:**
+  - "Delivered" means that the mail server took the email, not that it arrived.
+  - The advice is right when the email leaves. Who reads it hours later may find it old. Then the newest email counts.
+  - Who can read the owner's mailbox learns from an email that a password was right. So the mailbox needs a second step of its own when signing in.
+  - Until feature 7, an email address that is written right but is the wrong one can't be changed, like `ana` instead of `anna`.
+- **This replaces** "after commit, it enqueues `deliver_alert`" in `04-backend.md` §7, and "high priority alerts are retried until delivered" in `02-security-model.md` §9: now every alert is.
