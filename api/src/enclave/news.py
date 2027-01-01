@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from enclave.loops import until_it_works
-from enclave.queue import Queue, QueueJob
+from enclave.queue import CONNECT_SECONDS, Queue, QueueJob
 
 # While Redis is off. After that, the oldest ones are forgotten
 MOST_WAITING = 1000
@@ -67,7 +67,7 @@ class Announcer:
 
     def __init__(self, redis_url: SecretStr) -> None:
         self._waiting = asyncio.Queue[News](MOST_WAITING)
-        self._redis = Redis.from_url(redis_url.get_secret_value())
+        self._redis = _connection(redis_url)
         self._queue = Queue(redis_url)
         self._line = _line(redis_url)
 
@@ -98,7 +98,7 @@ _FROM_REDIS = TypeAdapter(News)
 
 async def hear(redis_url: SecretStr, tell: Callable[[News], None]) -> None:
     """Call `tell` for all news from now on. It ends only with an error, also when Redis has fallen silent."""
-    async with Redis.from_url(redis_url.get_secret_value()) as redis, redis.pubsub() as line:
+    async with _connection(redis_url) as redis, redis.pubsub() as line:
         await line.subscribe(_line(redis_url))
         has_asked = False
         while True:
@@ -111,6 +111,10 @@ async def hear(redis_url: SecretStr, tell: Callable[[News], None]) -> None:
                 with suppress(ValidationError):
                     tell(_FROM_REDIS.validate_json(said["data"]))
             has_asked = said is None
+
+
+def _connection(redis_url: SecretStr) -> Redis:
+    return Redis.from_url(redis_url.get_secret_value(), socket_connect_timeout=CONNECT_SECONDS)
 
 
 def _line(redis_url: SecretStr) -> str:

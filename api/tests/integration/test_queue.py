@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 import redis_server
+import uvloop
 from fakes.door import Door
 from helpers import SETTINGS
 from redis.asyncio import Redis
@@ -251,3 +252,20 @@ async def test_the_error_says_what_is_wrong_with_redis(redis: Redis) -> None:
     with pytest.raises(AuthenticationError):
         await queue.put(LOOK)
     await queue.close()
+
+
+def test_when_its_container_is_off_it_waits_for_the_answer_of_docker(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Docker can need 4 seconds to say that it does not know the name. Who gives up before that leaves
+    the question behind, and the event loop of the server writes its end into the log, each time."""
+
+    async def put() -> None:
+        queue = Queue(redis_server.address(host="nobody-has-this-name"))
+        with pytest.raises(ConnectionError):
+            await queue.put(LOOK)
+        await queue.close()
+
+    with asyncio.Runner(loop_factory=uvloop.new_event_loop) as server:
+        server.run(put())
+    assert capsys.readouterr().out == ""

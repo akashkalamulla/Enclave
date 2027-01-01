@@ -23,6 +23,9 @@ LONGEST_SECONDS = 100
 # After that, its worker must be dead, and the job comes again. So it has to be more than LONGEST_SECONDS
 LEFT_AFTER_SECONDS = 120
 AT_ONCE = 5
+# When the container of Redis is off, Docker needs 4 seconds to say so. Who gives up before that leaves the
+# question behind, and the event loop of the server writes its end into the log, again and again
+CONNECT_SECONDS = 10
 # For one answer of Redis. More than the 2 seconds that the library waits there for the next job
 ANSWER_SECONDS = 5
 # When nobody does the jobs, Redis throws the oldest ones away
@@ -52,7 +55,7 @@ class Queue:
             idle_timeout=round(LEFT_AFTER_SECONDS * 1000),
             # Who looks for left jobs takes a lock. When somebody is killed just then, it must open by itself
             unacknowledged_lock_timeout=10,
-            socket_connect_timeout=2,
+            socket_connect_timeout=CONNECT_SECONDS,
             socket_timeout=ANSWER_SECONDS,
         )
 
