@@ -10,6 +10,7 @@ from sqlalchemy import Connection, text
 import enclave.auth.attempts
 import enclave.auth.recovery
 import enclave.auth.sessions
+import enclave.events
 import enclave.owner  # noqa: F401
 from enclave.config import read_secrets
 from enclave.db import LOCK_SECONDS, Base, make_engine

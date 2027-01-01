@@ -186,8 +186,8 @@ def first_broken(entries: Sequence[Entry], before: Link) -> int | None: ...
 
 **Produces:** `AuditEvent`, `AuditHead`, `database.empty` that also empties the log
 
-- [ ] **Step 1: Tests first.** The two lines in `SERVER_MAY`. UPDATE, DELETE, TRUNCATE, MERGE and `ON CONFLICT DO UPDATE` on `audit_event`: refused for the server by its rights, and for the strong role by the guard. The server can't switch the guard off. DELETE and TRUNCATE on `audit_head`: refused. A second row in `audit_head`, the same number twice, a hash with 31 bytes: refused. Up, down and up again with an empty log. Down with one entry: refused, and the entry is still there.
-- [ ] **Step 2:** Write the migration, see them pass, commit.
+- [x] **Step 1: Tests first.** The two lines in `SERVER_MAY`. UPDATE, DELETE, TRUNCATE, MERGE and `ON CONFLICT DO UPDATE` on `audit_event`: refused for the server by its rights, and for the strong role by the guard. The server can't switch the guard off. DELETE and TRUNCATE on `audit_head`: refused. A second row in `audit_head`, the same number twice, a hash with 31 bytes: refused. Up, down and up again with an empty log. Down with one entry: refused, and the entry is still there.
+- [x] **Step 2:** Write the migration, see them pass, commit.
 
 ### Task 4: Write an entry
 

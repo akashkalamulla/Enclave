@@ -6,7 +6,7 @@ from alembic import command
 from alembic.config import Config
 from pydantic import SecretStr
 from sqlalchemy import Connection, make_url, text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from enclave.config import read_secrets
 from enclave.db import make_engine
@@ -41,10 +41,21 @@ async def rebuild() -> None:
 
 
 async def empty(engine: AsyncEngine) -> None:
-    """Delete all rows, but keep the tables."""
-    if tables := [f'"{table}"' for table in await _tables(engine) if table != "alembic_version"]:
-        async with engine.begin() as connection:
-            await connection.execute(text(f"TRUNCATE {', '.join(tables)}"))
+    """Delete all rows, but keep the tables. Only for tests, so the guard of the audit log steps aside."""
+    tables = [f'"{table}"' for table in await _tables(engine) if table != "alembic_version"]
+    if not tables:
+        return
+    async with engine.begin() as connection:
+        await guard(connection, on=False)
+        await connection.execute(text(f"TRUNCATE {', '.join(tables)}"))
+        await connection.execute(text("INSERT INTO audit_head VALUES (0, decode(repeat('00', 32), 'hex'))"))
+        await guard(connection, on=True)
+
+
+async def guard(connection: AsyncConnection, *, on: bool) -> None:
+    """Switch the guard of the audit log on or off. Only the strong role can do that."""
+    for table in ("audit_event", "audit_head"):
+        await connection.execute(text(f"ALTER TABLE {table} {'ENABLE' if on else 'DISABLE'} TRIGGER USER"))
 
 
 async def _tables(engine: AsyncEngine) -> list[str]:

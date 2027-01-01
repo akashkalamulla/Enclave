@@ -21,6 +21,8 @@ SERVER_MAY = {
     "session": {"SELECT", "INSERT", "UPDATE last_active_at", "UPDATE revoked_at"},
     "recovery_code": {"SELECT", "INSERT", "UPDATE used_at"},
     "login_attempt": {"INSERT"},
+    "audit_event": {"SELECT", "INSERT"},
+    "audit_head": {"SELECT", "UPDATE seq", "UPDATE hash"},
 }
 
 
