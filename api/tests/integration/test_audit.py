@@ -217,7 +217,10 @@ async def test_the_normal_page_has_fifty(log: list[Entry], browser: Browser, mig
     ("group", "kinds"),
     [
         ("sign_ins", {"signed_in", "recovery_code_used", "sign_in_refused", "tripwire_fired", "signed_out"}),
-        ("keys_settings", {"setup_started", "authenticator_added", "password_changed"}),
+        (
+            "keys_settings",
+            {"setup_started", "authenticator_added", "password_changed", "test_alert", "job_failed"},
+        ),
         ("blocked", {"tripwire_fired"}),
     ],
 )

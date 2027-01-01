@@ -48,7 +48,12 @@ async def empty(engine: AsyncEngine) -> None:
     async with engine.begin() as connection:
         await guard(connection, on=False)
         await connection.execute(text(f"TRUNCATE {', '.join(tables)}"))
+        # The rows that the migrations have put there
         await connection.execute(text("INSERT INTO audit_head VALUES (0, decode(repeat('00', 32), 'hex'))"))
+        await connection.execute(text("INSERT INTO alert_channel (kind, enabled) VALUES ('email', true)"))
+        await connection.execute(
+            text("INSERT INTO alert_rule VALUES ('sign_in', true), ('sign_in_failed', true)")
+        )
         await guard(connection, on=True)
 
 

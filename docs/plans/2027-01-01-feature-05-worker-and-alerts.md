@@ -307,9 +307,9 @@ def is_due(plan: Plan, last_run: datetime | None, now: datetime) -> bool: ...
 
 **Produces:** `Alert`, `AlertChannel`, `AlertRule`, `AlertDelivery` in `alert_tables.py`; `TimedJob` and `JobName(StrEnum)`: `DELIVER_ALERTS`, `LOOK_FOR_LEFT_JOBS` in `jobs.py`; `Switch(StrEnum)`: `SIGN_IN`, `SIGN_IN_FAILED`; `Tell(StrEnum)`: `ALWAYS`, `NEVER`; `Kind.alert: Switch | Tell`; `Actor.SYSTEM`
 
-- [ ] **Step 1: Tests first.** `SERVER_MAY` with the rights of section 3. Every row of the table of kinds: an alert or none, and one delivery. Both switches off: none for these two, and the four of decision 4 still come. The channel off: an alert, but no delivery. Before the setup is finished: a refused sign-in and a started setup leave no alert, and `authenticator_added` leaves the first one. An undone request leaves none. Saving the alert breaks: error 500, no session, no entry.
-- [ ] **Step 2: Tests first, nobody can measure it.** `test_every_no_is_the_same_work` also with the switch off. A sign-in goes on while somebody holds the channel with `FOR NO KEY UPDATE`.
-- [ ] **Step 3:** Write it. `commands_after_the_log`, `HARMFUL` and all other tests of the log stay unchanged and pass. `try_it.py 4` says OK. Commit.
+- [x] **Step 1: Tests first.** `SERVER_MAY` with the rights of section 3. Every row of the table of kinds: an alert or none, and one delivery. Both switches off: none for these two, and the four of decision 4 still come. The channel off: an alert, but no delivery. Before the setup is finished: a refused sign-in and a started setup leave no alert, and `authenticator_added` leaves the first one. An undone request leaves none. Saving the alert breaks: error 500, no session, no entry.
+- [x] **Step 2: Tests first, nobody can measure it.** `test_every_no_is_the_same_work` also with the switch off. A sign-in goes on while somebody holds the channel with `FOR NO KEY UPDATE`.
+- [x] **Step 3:** Write it. `commands_after_the_log`, `HARMFUL` and all other tests of the log stay unchanged and pass. `try_it.py 4` says OK. Commit.
 
 ### Task 4: The texts
 

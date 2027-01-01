@@ -34,6 +34,8 @@ class Owner(Base):
     totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
     # In a row, and only those that came with the right password
     wrong_codes: Mapped[int] = mapped_column(server_default="0")
+    # The number of an entry. The bell on the page counts only the alerts after it
+    alerts_seen_up_to: Mapped[int] = mapped_column(BigInteger, server_default="0")
 
 
 async def read_owner(sessions: async_sessionmaker[AsyncSession]) -> Owner | None:

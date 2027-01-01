@@ -23,6 +23,28 @@ SERVER_MAY = {
     "login_attempt": {"INSERT"},
     "audit_event": {"SELECT", "INSERT"},
     "audit_head": {"SELECT", "UPDATE seq", "UPDATE hash"},
+    "alert": {"SELECT", "INSERT"},
+    # The switches stay as they are until a route asks for the passkey first (feature 7)
+    "alert_channel": {"SELECT", "UPDATE verified_at"},
+    "alert_rule": {"SELECT"},
+    "alert_delivery": {
+        "SELECT",
+        "INSERT",
+        "UPDATE attempts",
+        "UPDATE next_try_at",
+        "UPDATE delivered_at",
+        "UPDATE sent_as",
+        "UPDATE latency_ms",
+    },
+    "timed_job": {
+        "SELECT",
+        "INSERT",
+        "UPDATE last_run_at",
+        "UPDATE running_until",
+        "UPDATE run",
+        "UPDATE failures",
+        "UPDATE next_try_at",
+    },
 }
 
 
@@ -94,24 +116,37 @@ async def test_every_migration_can_be_undone_and_made_again(migrator: AsyncEngin
         await connection.execute(text("SELECT id FROM owner"))
 
 
+async def go(migrator: AsyncEngine, how: Callable[[Config, str], None], to: str) -> None:
+    async with migrator.connect() as connection:
+        await connection.run_sync(lambda sync: how(database.migrations(sync), to))
+
+
 @pytest.mark.usefixtures("tables")
 async def test_an_owner_survives_the_way_down_and_up_again(migrator: AsyncEngine) -> None:
-    async def go(how: Callable[[Config, str], None], to: str) -> None:
-        async with migrator.connect() as connection:
-            await connection.run_sync(lambda sync: how(database.migrations(sync), to))
-
-    await go(command.downgrade, "0001")
+    await go(migrator, command.downgrade, "0001")
     async with migrator.begin() as connection:
         await connection.execute(
             text("INSERT INTO owner (email, password_hash) VALUES ('anna@example.com', '$argon2id$x')")
         )
-    await go(command.upgrade, "head")
-    await go(command.downgrade, "0001")
-    await go(command.upgrade, "head")
+    await go(migrator, command.upgrade, "head")
+    await go(migrator, command.downgrade, "0001")
+    await go(migrator, command.upgrade, "head")
     async with migrator.connect() as connection:
         owner = (await connection.execute(text("SELECT * FROM owner"))).one()
     assert owner.email == "anna@example.com"
     assert (owner.wrong_codes, owner.setup_finished_at, owner.totp_secret_enc) == (0, None, None)
+    assert owner.alerts_seen_up_to == 0
+
+
+@pytest.mark.usefixtures("tables")
+async def test_the_alerts_begin_with_the_email_and_every_switch_on(migrator: AsyncEngine) -> None:
+    await go(migrator, command.downgrade, "0003")
+    await go(migrator, command.upgrade, "head")
+    async with migrator.connect() as connection:
+        channels = await connection.execute(text("SELECT kind, enabled, verified_at FROM alert_channel"))
+        assert list(channels) == [("email", True, None)]
+        switches = await connection.execute(text("SELECT name, enabled FROM alert_rule ORDER BY name"))
+        assert list(switches) == [("sign_in", True), ("sign_in_failed", True)]
 
 
 @pytest.mark.usefixtures("tables")
