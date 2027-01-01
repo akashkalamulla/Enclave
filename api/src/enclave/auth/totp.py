@@ -13,6 +13,9 @@ KEY_PURPOSE = "totp"
 # How long one code is shown, in seconds
 STEP_SECONDS = 30
 
+# A number that is older than every step
+NO_STEP = -1
+
 
 def new_key() -> str:
     """A key for a new authenticator app, as text that somebody can also type into the app."""

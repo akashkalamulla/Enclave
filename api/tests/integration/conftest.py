@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 import database
@@ -9,7 +9,7 @@ from argon2 import PasswordHasher
 from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, PASSWORD, SETTINGS, Sql
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from enclave.db import make_engine
@@ -109,6 +109,20 @@ def calculations(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     count("hash")
     count("verify")
     return done
+
+
+@pytest.fixture
+def commands(app: FastAPI) -> Iterator[list[str]]:
+    """Grows with every SQL command of the server."""
+    done: list[str] = []
+
+    def count(connection: object, cursor: object, command: str, *more: object) -> None:
+        done.append(command)
+
+    engine = app.state.sessions.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", count)
+    yield done
+    event.remove(engine, "before_cursor_execute", count)
 
 
 @pytest.fixture

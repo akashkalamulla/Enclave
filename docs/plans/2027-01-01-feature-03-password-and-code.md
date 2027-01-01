@@ -225,10 +225,10 @@ Format 1: `0x01`, nonce (12), the locked data key (48), nonce (12), the locked s
 
 **Produces:** `POST /auth/password`, and one function that both ways to sign in share: what was right goes in, and it writes the trace, counts, fires the tripwire or starts the session
 
-- [ ] **Step 1: Tests first.** The right sign-in, and the count is 0. Wrong email, wrong password, wrong code, used code, no owner yet, unfinished owner: the same 401 with the same text, and each one has its row with the right reason. The password alone: 422, and nothing is checked. Two wrong codes, an hour later the third: tripwire. Two wrong, one complete sign-in, two wrong: no tripwire. A wrong password between them changes nothing. The third one: every session is out, `must_change_password` is set. Ten more wrong codes: the session that chooses a new password stays.
-- [ ] **Step 2: Tests first, at the same moment.** The same code five times: one is in. Three wrong codes: the count is 3, and it fires once.
-- [ ] **Step 3: Tests first, what nobody may notice.** Wrong email, wrong password and wrong code: the same number of hashes and of commands to the database. 30 at once: `/healthz` answers in under a second, with only one connection to the database. Another `server_master_key`: 500 with a code, also for a wrong password, and the count stays.
-- [ ] **Step 4:** Write the code, see them pass, commit.
+- [x] **Step 1: Tests first.** The right sign-in, and the count is 0. Wrong email, wrong password, wrong code, used code, no owner yet, unfinished owner: the same 401 with the same text, and each one has its row with the right reason. The password alone: 422, and nothing is checked. Two wrong codes, an hour later the third: tripwire. Two wrong, one complete sign-in, two wrong: no tripwire. A wrong password between them changes nothing. The third one: every session is out, `must_change_password` is set. Ten more wrong codes: the session that chooses a new password stays.
+- [x] **Step 2: Tests first, at the same moment.** The same code five times: one is in. Three wrong codes: the count is 3, and it fires once.
+- [x] **Step 3: Tests first, what nobody may notice.** Wrong email, wrong password and wrong code: the same number of hashes and of commands to the database. 30 at once: `/healthz` answers in under a second, with only one connection to the database. Another `server_master_key`: 500 with a code, also for a wrong password, and the count stays.
+- [x] **Step 4:** Write the code, see them pass, commit.
 
 ### Task 8: Sign in with a recovery code
 

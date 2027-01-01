@@ -225,6 +225,65 @@
         }
       }
     },
+    "/api/v1/auth/password": {
+      "post": {
+        "summary": "Sign In With App",
+        "description": "Email, password and the code from the authenticator app.",
+        "operationId": "sign_in_with_app_api_v1_auth_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithApp"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedInBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions": {
       "get": {
         "summary": "List Sessions",
@@ -540,6 +599,55 @@
           "open"
         ],
         "title": "SetupState"
+      },
+      "SignedInBody": {
+        "properties": {
+          "next": {
+            "type": "string",
+            "enum": [
+              "done",
+              "new_password"
+            ],
+            "title": "Next"
+          }
+        },
+        "type": "object",
+        "required": [
+          "next"
+        ],
+        "title": "SignedInBody",
+        "description": "`new_password`: the tripwire has fired. This session can only set a new password."
+      },
+      "WithApp": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "pattern": "^[0-9]{6}$",
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "code"
+        ],
+        "title": "WithApp"
       }
     }
   }

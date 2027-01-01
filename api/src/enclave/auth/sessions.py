@@ -12,7 +12,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import CheckConstraint, ColumnElement, func, insert, select, true, update
+from sqlalchemy import CheckConstraint, ColumnElement, func, insert, literal, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -87,7 +87,7 @@ async def end_all_sessions(session: AsyncSession, *, only_if: bool = True) -> No
     """
     await session.execute(
         update(OwnerSession)
-        .where(OwnerSession.revoked_at.is_(None), true() if only_if else ~true())
+        .where(OwnerSession.revoked_at.is_(None), literal(only_if))
         .values(revoked_at=func.now())
     )
 

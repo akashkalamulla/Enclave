@@ -30,6 +30,10 @@ def _whole_letters(text: SecretStr) -> SecretStr:
     return text
 
 
+# For signing in: only compared with the owner's, so it has no other rule
+TypedEmail = Annotated[str, StringConstraints(max_length=254), Field(repr=False)]
+TypedPassword = Annotated[SecretStr, Field(max_length=200), AfterValidator(_whole_letters)]
+
 NewPassword = Annotated[SecretStr, Field(min_length=12, max_length=200), AfterValidator(_whole_letters)]
 
 # [0-9] and not \d: that one also takes the digits of other alphabets
