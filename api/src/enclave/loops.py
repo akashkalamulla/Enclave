@@ -73,8 +73,7 @@ async def in_the_background(work: Work) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        at_work.cancel()
-        await asyncio.wait({at_work})
+        await stop(at_work)
 
 
 async def first_of(*works: Work) -> None:
@@ -83,11 +82,23 @@ async def first_of(*works: Work) -> None:
     try:
         done, _ = await asyncio.wait(at_work, return_when=asyncio.FIRST_COMPLETED)
     finally:
-        for one in at_work:
-            one.cancel()
-        await asyncio.wait(at_work)
+        await stop(*at_work)
     for one in done:
         one.result()
+
+
+async def stop(*tasks: asyncio.Future[Any], seconds: float | None = None) -> None:
+    """Cancel them, and give them time to clean up, but not more than so many seconds.
+
+    An error that comes out of the stop itself says nothing, so it is dropped. The error of a task that had
+    already ended is not: Python writes it into the log, as long as nobody cancels that task.
+    """
+    at_work = {task for task in tasks if not task.done()}
+    for task in at_work:
+        task.add_done_callback(_look_at_its_error)
+        task.cancel()
+    if at_work:
+        await asyncio.wait(at_work, timeout=seconds)
 
 
 async def within[T](seconds: float, work: Awaitable[T]) -> T:

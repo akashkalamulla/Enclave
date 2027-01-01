@@ -18,6 +18,8 @@ class Postman:
     def __init__(self, parts: SendingParts) -> None:
         self._parts = parts
         self._wake_up = asyncio.Event()
+        # So many looks broke, one after another
+        self._broken_looks = 0
 
     async def look_now(self) -> None:
         """There is something new. This does not wait until it is sent."""
@@ -31,9 +33,13 @@ class Postman:
         try:
             sent = await deliver_alerts(self._parts)
         except Exception:
+            self._broken_looks += 1
             async with self._note() as (session, job):
-                await note_failure(session, job, job.failures + 1)
+                # A bug with one email breaks only the looks that try it, and the ones in between are
+                # fine. So the tries of this email count too
+                await note_failure(session, job, max(self._broken_looks, await most_tries(session)))
             raise
+        self._broken_looks = 0
         if not sent.failed and not sent.delivered:
             return
         async with self._note() as (session, job):

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from enclave.errors import log_bug
 from enclave.jobs import JobName, TimedJob, lock_job, note_failure, note_success
-from enclave.loops import comes
+from enclave.loops import comes, stop
 from enclave.waits import is_ahead, wait_after
 from enclave.worker.plans import Plan, is_due
 
@@ -157,6 +157,4 @@ async def _outcome(work: TimedWork) -> BaseException | None:
         return asyncio.CancelledError() if job.cancelled() else job.exception()
     finally:
         # Too slow, or the worker itself must end now
-        if not job.done():
-            job.cancel()
-            await asyncio.wait({job}, timeout=STOP_SECONDS)
+        await stop(job, seconds=STOP_SECONDS)

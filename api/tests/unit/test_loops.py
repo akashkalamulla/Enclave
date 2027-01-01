@@ -217,6 +217,32 @@ async def test_who_stops_them_stops_all_of_them() -> None:
     assert both.cancelled() and one.cleaned_up and two.cleaned_up
 
 
+async def makes_an_error_of_the_stop() -> None:
+    """SQLAlchemy does that now and then, when the stop comes in the middle of a command."""
+    try:
+        await asyncio.Event().wait()
+    except asyncio.CancelledError:
+        raise ConnectionError("holiday.jpg") from None
+
+
+async def test_an_error_that_comes_out_of_a_stop_is_no_line_in_the_log(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async with in_the_background(makes_an_error_of_the_stop):
+        await asyncio.sleep(0)
+    await first_of(makes_an_error_of_the_stop, Step(works))
+    gc.collect()
+    assert capsys.readouterr().out == ""
+
+
+async def test_an_error_before_the_stop_is_one(capsys: pytest.CaptureFixture[str]) -> None:
+    """Without that line, nobody would ever hear about it."""
+    async with in_the_background(Step(is_refused)):
+        await asyncio.sleep(0.01)
+    gc.collect()
+    assert capsys.readouterr().out != ""
+
+
 # Not longer than this
 
 

@@ -226,15 +226,15 @@ async def test_a_bug_in_the_sending_gets_a_code_and_the_worker_goes_on(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """It hits as soon as the worker looks. So no email was tried, and it counts anyway."""
     runs = 0
 
     async def breaks_twice(parts: SendingParts) -> Sent:
         nonlocal runs
         runs += 1
-        if runs in (1, 3):
+        if runs <= 2:
             raise ValueError("holiday.jpg")
-        # In between, nothing was due. That does not mean that it works again
-        return Sent(delivered=0, failed=0) if runs == 2 else await deliver_alerts(parts)
+        return await deliver_alerts(parts)
 
     monkeypatch.setattr(the_postman, "deliver_alerts", breaks_twice)
     async with running_worker(settings, now), asyncio.timeout(10):
@@ -242,10 +242,66 @@ async def test_a_bug_in_the_sending_gets_a_code_and_the_worker_goes_on(
     # Twice in a row is an alert, like for every other job. The email about it is the first that works again
     assert mail.subjects == ["A job did not work"]
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    first, second = [line for line in lines if line["event"] == "deliver_alerts_failed"]
-    assert first["kind"] == "ValueError" and first["ref"].startswith("E-")
-    assert second["ref"] == first["ref"]
+    (bug,) = [line for line in lines if line["event"] == "deliver_alerts_failed"]
+    assert bug["kind"] == "ValueError" and bug["ref"].startswith("E-")
     assert "holiday" not in json.dumps(lines)
+
+
+@pytest.mark.usefixtures("quick")
+async def test_a_bug_with_one_email_counts_each_time_that_this_email_is_tried(
+    app: FastAPI,
+    settings: WorkerSettings,
+    mail: FakeMailServer,
+    now: WorkerClock,
+    sql: Sql,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In between it is not due, so nothing breaks. That does not mean that it works again."""
+    mail.does = Does.REFUSES_IT
+
+    async def breaks_after_a_try(parts: SendingParts) -> Sent:
+        sent = await deliver_alerts(parts)
+        if sent.failed:
+            raise ValueError
+        return sent
+
+    async def is_noted() -> bool:
+        return await failures(sql) == (1, 0)
+
+    async def is_told() -> bool:
+        return (await failures(sql))[1] == 1
+
+    monkeypatch.setattr(the_postman, "deliver_alerts", breaks_after_a_try)
+    async with running_worker(settings, now):
+        await happens(app, Kind.TEST_ALERT)
+        await until(is_noted)
+        await asyncio.sleep(0.2)
+        assert await is_noted()
+        now.forward(MINUTE)
+        await until(is_told)
+
+
+@pytest.mark.usefixtures("quick")
+async def test_two_errors_with_good_looks_in_between_are_not_two_in_a_row(
+    settings: WorkerSettings, now: WorkerClock, sql: Sql, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The database did not answer once in May and once in June, and no email went out in between."""
+    breaks_once = asyncio.Event()
+
+    async def breaks_now_and_then(parts: SendingParts) -> Sent:
+        if breaks_once.is_set():
+            breaks_once.clear()
+            raise OSError
+        return await deliver_alerts(parts)
+
+    monkeypatch.setattr(the_postman, "deliver_alerts", breaks_now_and_then)
+    async with running_worker(settings, now):
+        for _ in range(2):
+            breaks_once.set()
+            # It is written down, and then many looks are fine
+            await asyncio.sleep(0.5)
+            assert not breaks_once.is_set()
+    assert await failures(sql) == (1, 0)
 
 
 async def returns() -> None: ...

@@ -1,10 +1,12 @@
 """Timed jobs: a missed one runs once, nobody starts one twice, and one that hangs is stopped (D38)."""
 
 import asyncio
+import gc
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from zoneinfo import ZoneInfo
 
 import database
@@ -13,7 +15,7 @@ from audit_log import whole_log
 from fakes.clock import WorkerClock
 from fakes.door import Door
 from fastapi import FastAPI
-from helpers import Sql
+from helpers import Sql, until
 from signing_in import at_the_same_moment
 from sqlalchemy.exc import PendingRollbackError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -85,14 +87,6 @@ class MakesAnErrorOfAStop(async_sessionmaker[AsyncSession]):
                 raise PendingRollbackError from None
         async with super().begin() as session:
             yield session
-
-
-async def until(sql: Sql, question: str, **values: object) -> None:
-    """Wait until the database finds a row."""
-    async with asyncio.timeout(10):
-        # PostgreSQL calls nobody when a row comes, so we have to ask again and again
-        while not await sql(question, **values):  # noqa: ASYNC110
-            await asyncio.sleep(0.01)
 
 
 @pytest.fixture
@@ -209,7 +203,8 @@ async def test_a_long_job_is_not_started_twice(
     another_worker = Clock(sessions, [timed(job)], now)
     for _ in range(10):
         now.forward(MINUTE)
-        await until(sql, "SELECT 1 FROM timed_job WHERE running_until > :soon", soon=now() + 1.5 * MINUTE)
+        said_so = "SELECT 1 FROM timed_job WHERE running_until > :soon"
+        await until(partial(sql, said_so, soon=now() + 1.5 * MINUTE))
         await another_worker.tick()
     assert job.runs == 1
     job.go_on()
@@ -392,12 +387,29 @@ async def test_a_job_that_does_not_want_to_stop_counts_as_failed_too(
     assert await sql("SELECT failures, running_until FROM timed_job") == [(1, None)]
 
 
+async def test_a_job_that_makes_an_error_of_its_stop_is_one_line_in_the_log(
+    sessions: Sessions, now: WorkerClock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def makes_an_error() -> None:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise PendingRollbackError from None
+
+    hangs = TimedWork(JobName.LOOK_FOR_LEFT_JOBS, timed(Job()).plan, timedelta(seconds=0.05), makes_an_error)
+    await Clock(sessions, [hangs], now).tick()
+    # Python complains when it throws something away whose error nobody has looked at
+    gc.collect()
+    (line,) = capsys.readouterr().out.splitlines()
+    assert json.loads(line)["kind"] == "TimeoutError"
+
+
 async def test_the_other_jobs_go_on_while_one_hangs(sessions: Sessions, now: WorkerClock, sql: Sql) -> None:
     hangs, works = Job(holds=True), Job()
     clock = Clock(sessions, [timed(hangs), timed(works, name=JobName.DELIVER_ALERTS)], now)
     stuck = asyncio.create_task(clock.tick())
     await hangs.began.wait()
-    await until(sql, "SELECT 1 FROM timed_job WHERE last_run_at IS NOT NULL")
+    await until(partial(sql, "SELECT 1 FROM timed_job WHERE last_run_at IS NOT NULL"))
     now.forward(DAY)
     async with asyncio.timeout(10):
         await clock.tick()
@@ -410,7 +422,7 @@ async def test_one_job_that_fails_stops_no_other_one(sessions: Sessions, now: Wo
     fails, works = Job(fails=True), Job(holds=True)
     clock = Clock(sessions, [timed(fails), timed(works, name=JobName.DELIVER_ALERTS)], now)
     tick = asyncio.create_task(clock.tick())
-    await until(sql, "SELECT 1 FROM timed_job WHERE failures = 1")
+    await until(partial(sql, "SELECT 1 FROM timed_job WHERE failures = 1"))
     works.go_on()
     await tick
     assert await sql("SELECT name FROM timed_job WHERE last_run_at IS NOT NULL") == [("deliver_alerts",)]
