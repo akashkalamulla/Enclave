@@ -7,7 +7,7 @@ through, because none of them would know of the others.
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter
 from sqlalchemy import CheckConstraint, func, select, update
@@ -15,13 +15,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from enclave.auth.limits import Standing, TriesLeft, is_locked, numbers_for_the_page, one_more
+from enclave.auth.limits import Standing, TriesLeft, is_locked, next_lock, numbers_for_the_page, one_more
 from enclave.auth.parts import Parts, ServerParts
 from enclave.auth.passwords import Place
 from enclave.auth.sessions import AuthMethod
-from enclave.auth.traces import count_attempt
+from enclave.auth.traces import leave_trace
 from enclave.db import Base
 from enclave.errors import Refused
+from enclave.events import Kind
 from enclave.ip import VisitorIp
 
 
@@ -49,10 +50,19 @@ _STANDING = (IpLockout.tries, IpLockout.locks, IpLockout.last_try_at, IpLockout.
 class CountedTry:
     """A try that counts as a wrong one already."""
 
+    ip: str
+    method: AuthMethod
     # In the line of the passwords, for everything that it has to calculate
     place: Place
     # How its address stands with it
     standing: Standing
+
+    def lock_minutes(self, standing_now: Standing) -> int | None:
+        """How long the lock is that this try has set. None: it has set none, or that lock is gone again."""
+        until = self.standing.locked_until
+        if until is None or until != standing_now.locked_until:
+            return None
+        return next_lock(self.standing.locks - 1) // timedelta(minutes=1)
 
 
 @asynccontextmanager
@@ -69,7 +79,7 @@ async def counted_try(parts: Parts, ip: str, method: AuthMethod) -> AsyncIterato
         async with parts.counting_line.turn(ip), parts.sessions.begin() as session:
             standing, now = await _lock_row(session, ip)
             if is_locked(standing, now):
-                await count_attempt(session, ip, method, "blocked", reason=None)
+                await leave_trace(session, ip, Kind.ADDRESS_BLOCKED, method=method)
             else:
                 standing = one_more(standing, now)
                 # Before the count is saved. When the line is full, this undoes it
@@ -77,7 +87,7 @@ async def counted_try(parts: Parts, ip: str, method: AuthMethod) -> AsyncIterato
                 await _save(session, ip, standing)
         if place is None:
             raise refusal(standing, now)
-        yield CountedTry(place, standing)
+        yield CountedTry(ip, method, place, standing)
     finally:
         if place:
             place.leave()

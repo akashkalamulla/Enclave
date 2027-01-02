@@ -17,7 +17,8 @@ from enclave.auth.sessions import (
     end_all_sessions,
     start_session,
 )
-from enclave.auth.tries import counted_try, forget_tries
+from enclave.auth.traces import leave_trace
+from enclave.auth.tries import counted_try, forget_tries, standing_of
 from enclave.db import DbSession
 from enclave.errors import Denied, may_answer
 from enclave.events import Actor, Kind, record_event
@@ -94,8 +95,14 @@ async def start_setup(
         raise Denied(409, "setup_closed")
     await end_all_sessions(session)
     await start_session(session, response, AuthMethod.SETUP, ip)
-    # Nobody has shown yet that they are the owner
-    await record_event(session, Kind.SETUP_STARTED, Actor.UNKNOWN, ip)
+    standing, _ = await standing_of(session, ip)
+    await leave_trace(
+        session,
+        ip,
+        Kind.SETUP_STARTED,
+        method=AuthMethod.SETUP,
+        locked_minutes=counted.lock_minutes(standing),
+    )
 
 
 @router.post("/security/totp", responses=may_answer(401, 403))

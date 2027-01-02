@@ -13,6 +13,7 @@ from signing_in import (
     is_in,
     is_locked,
     is_signed_out,
+    no_place_left,
     one_try_left,
     reasons,
     recover,
@@ -111,15 +112,19 @@ async def test_the_same_code_five_times_at_once_lets_only_one_in(
     assert await sql("SELECT count(*) FROM recovery_code WHERE used_at IS NOT NULL") == [(1,)]
 
 
+@pytest.mark.parametrize("place_in_the_log", [True, False])
 @pytest.mark.parametrize("number_five", [False, True])
 async def test_every_no_is_the_same_work(
     number_five: bool,
+    place_in_the_log: bool,
     app: FastAPI,
     recovery_codes: list[str],
     sql: Sql,
     calculations: list[str],
     commands: list[str],
 ) -> None:
+    if not place_in_the_log:
+        await no_place_left(sql)
     work = []
 
     async def refused(code: str, **changed: str) -> None:

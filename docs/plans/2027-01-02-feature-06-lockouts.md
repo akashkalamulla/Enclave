@@ -407,12 +407,12 @@ def next_lock(locks_before: int) -> timedelta:
 
 **Produces:** `PLACES = 20`, `JOINT_PAUSE` (1 hour), `share_of_the_log(...)` in `limits.py`; `leave_trace(session, ip, kind, *, method, reason, always: bool, **details)`; `write_joint_entry(sessions)`; `record_event(..., only_if: bool = True)`
 
-- [ ] **Step 1: Tests first, the table of section 6,** each line, also two things at once: tripwire and lock, limit and lock, tripwire and limit. One try, one entry.
-- [ ] **Step 2: Tests first, very many.** 200 addresses at the same moment: entries of exactly 20, one joint entry. A try with the right password in the middle has its own. An hour later, one joint entry with the exact rest. The sum of all entries is the number of tries.
-- [ ] **Step 3: Tests first, the places.** The 21st address gets one when another one has been quiet for 24 hours. 100 requests from a locked address: one entry, and 100 in `login_attempt`. A place that lies a year ahead is free.
-- [ ] **Step 4: Tests first, the same work.** For every kind of "no", with a place, without one, and with a joint entry: the same commands, and `commands_after_the_log` still finds none.
-- [ ] **Step 5: Tests first, at the same moment.** The owner signs in while a fifth wrong try is calculated: no entry `address_locked`, because nothing is locked. 20 mixed tries from 5 addresses at once: nobody waits for ever.
-- [ ] **Step 6:** Write it, see them pass, commit.
+- [x] **Step 1: Tests first, the table of section 6,** each line, also two things at once: tripwire and lock, limit and lock, tripwire and limit. One try, one entry.
+- [x] **Step 2: Tests first, very many.** 200 addresses at the same moment: entries of exactly 20, one joint entry. A try with the right password in the middle has its own. An hour later, one joint entry with the exact rest. The sum of all entries is the number of tries.
+- [x] **Step 3: Tests first, the places.** The 21st address gets one when another one has been quiet for 24 hours. 100 requests from a locked address: one entry, and 100 in `login_attempt`. A place that lies a year ahead is free.
+- [x] **Step 4: Tests first, the same work.** For every kind of "no", with a place, without one, and with a joint entry: the same commands, and `commands_after_the_log` still finds none.
+- [x] **Step 5: Tests first, at the same moment.** The owner signs in while a fifth wrong try is calculated: no entry `address_locked`, because nothing is locked. 20 mixed tries from 5 addresses at once: nobody waits for ever.
+- [x] **Step 6:** Write it, see them pass, commit.
 
 ### Task 12: The two timed jobs
 

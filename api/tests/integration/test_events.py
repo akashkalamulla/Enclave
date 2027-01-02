@@ -163,6 +163,22 @@ async def test_without_the_place_of_the_newest_entry_nothing_goes_on(
     assert await sql("SELECT * FROM login_attempt") == await sql("SELECT * FROM audit_event") == []
 
 
+@pytest.mark.usefixtures("phone")
+async def test_without_a_yes_it_writes_nothing_after_the_same_work(
+    sessions: async_sessionmaker[AsyncSession], sql: Sql, commands: list[str]
+) -> None:
+    """So the time tells nobody if the log got an entry."""
+    work = []
+    for only_if in (True, False, True):
+        commands.clear()
+        async with sessions.begin() as session:
+            await record_event(session, Kind.TRIPWIRE_FIRED, Actor.UNKNOWN, None, only_if=only_if, number=1)
+        work.append(list(commands))
+    assert len(work[0]) >= 3 and work[0] == work[1] == work[2]
+    assert [entry.seq for entry in await whole_log(sql)] == [1, 2]
+    assert await sql("SELECT audit_seq FROM alert ORDER BY audit_seq") == [(1,), (2,)]
+
+
 def test_every_kind_has_a_group_and_a_result() -> None:
     assert {kind.group for kind in Kind} == set(Group)
     assert {kind.result for kind in Kind} == set(Result)

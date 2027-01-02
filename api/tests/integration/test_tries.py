@@ -2,21 +2,40 @@
 and what happens when something breaks in the middle."""
 
 import asyncio
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import suppress
 
 import pytest
+from audit_log import whole_log
 from browser import Browser
 from database import guard
 from fakes.passwords import Held
 from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, PASSWORD, Sql, free_places
-from signing_in import BUSY, DONE, NEW_PASSWORD, NO, Answer, is_in, is_locked, no, sign_in, tries_left
+from pydantic import SecretStr
+from signing_in import (
+    BUSY,
+    DONE,
+    NEW_PASSWORD,
+    NO,
+    Answer,
+    is_in,
+    is_locked,
+    no,
+    no_place_left,
+    one_try_left,
+    recover,
+    sign_in,
+    tries_left,
+)
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from enclave.auth.passwords import Place
+from enclave.auth.traces import write_joint_entry
+from enclave.auth.tries import forget_tries
 
 HERE = "203.0.113.7"
 WRONG = "another password"
@@ -132,6 +151,61 @@ async def test_fifty_at_once_are_counted_before_the_first_one_is_calculated(
     held.go.set()
     assert all(is_locked(answer) for answer in await asyncio.gather(*fifty))
     assert held.asked == 5
+
+
+async def test_one_lock_is_one_entry_also_when_many_come_at_once(
+    app: FastAPI, phone: Phone, sql: Sql
+) -> None:
+    await asyncio.gather(*(guess(app) for _ in range(12)))
+    assert Counter(entry.kind for entry in await whole_log(sql)) == {
+        "sign_in_refused": 4,
+        "address_locked": 1,
+        "address_blocked": 1,
+    }
+
+
+async def test_a_lock_that_is_gone_already_has_no_entry(
+    app: FastAPI, phone: Phone, sql: Sql, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fits = Place.fits
+
+    async def while_somebody_signs_in(place: Place, text: SecretStr, hashed: str) -> bool:
+        """From the same address, with a try that was counted before this one."""
+        async with app.state.sessions.begin() as session:
+            await forget_tries(session, HERE)
+        return await fits(place, text, hashed)
+
+    monkeypatch.setattr(Place, "fits", while_somebody_signs_in)
+    await one_try_left(sql, HERE)
+    assert await guess(app) == no(5)
+    (entry,) = await whole_log(sql)
+    assert entry.kind == "sign_in_refused"
+    assert entry.details == {"method": "password_totp", "reason": "wrong_password"}
+
+
+async def test_twenty_mixed_tries_at_once_never_wait_for_each_other_for_ever(
+    app: FastAPI, phone: Phone, recovery_codes: list[str], sql: Sql
+) -> None:
+    """Each one locks several rows. In another order, two could wait for each other, and one would break."""
+    addresses = [f"198.51.100.{number}" for number in range(5)]
+    await one_try_left(sql, addresses[0])
+    # So some of them have a place in the log, and some share one entry
+    await no_place_left(sql)
+    await sql("DELETE FROM logged_ip WHERE ip IN ('192.0.2.1', '192.0.2.2')")
+    tries = [
+        one
+        for number, ip in enumerate(addresses)
+        for one in (
+            sign_in(Browser(app, ip), phone.code()),
+            sign_in(Browser(app, ip), phone.wrong_code()),
+            sign_in(Browser(app, ip), phone.code(), password=WRONG),
+            recover(Browser(app, ip), recovery_codes[number]),
+        )
+    ]
+    async with asyncio.timeout(60):
+        *answers, _ = await asyncio.gather(*tries, write_joint_entry(app.state.sessions))
+    assert {status for status, _ in answers} <= {200, 401, 423}
+    assert await sql("SELECT sum(tries) FROM login_attempt") == [(20,)]
 
 
 async def test_a_wrong_form_costs_no_try(app: FastAPI, phone: Phone, sql: Sql) -> None:

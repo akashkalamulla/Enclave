@@ -75,6 +75,14 @@ async def test_what_was_not_saved_is_no_news(
     assert heard == []
 
 
+async def test_what_was_not_written_is_no_news(
+    sessions: async_sessionmaker[AsyncSession], heard: list[News]
+) -> None:
+    async with sessions.begin() as session:
+        await record_event(session, Kind.TRIPWIRE_FIRED, Actor.UNKNOWN, None, only_if=False)
+    assert heard == []
+
+
 async def test_the_same_session_forgets_what_was_undone(
     sessions: async_sessionmaker[AsyncSession], heard: list[News]
 ) -> None:

@@ -19,6 +19,7 @@ from signing_in import (
     is_locked,
     is_signed_out,
     no,
+    no_place_left,
     one_try_left,
     reasons,
     sign_in,
@@ -273,11 +274,13 @@ async def test_the_old_password_is_worth_nothing_as_soon_as_a_new_one_is_saved(
 # What nobody may notice
 
 
+@pytest.mark.parametrize("place_in_the_log", [True, False])
 @pytest.mark.parametrize("number_five", [False, True])
 @pytest.mark.parametrize("switch_on", [True, False])
 async def test_every_no_is_the_same_work(
     switch_on: bool,
     number_five: bool,
+    place_in_the_log: bool,
     app: FastAPI,
     phone: Phone,
     sql: Sql,
@@ -286,6 +289,9 @@ async def test_every_no_is_the_same_work(
 ) -> None:
     # The tripwire is always an alert, a wrong sign-in only with its switch
     await sql("UPDATE alert_rule SET enabled = :on", on=switch_on)
+    if not place_in_the_log:
+        # Then a wrong password makes the joint entry, or none. And the right one has its own
+        await no_place_left(sql)
     work = []
 
     async def refused(code: str, **changed: str) -> None:

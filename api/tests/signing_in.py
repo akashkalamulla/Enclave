@@ -104,6 +104,14 @@ async def wrong_codes_before(sql: Sql, *hours_ago: float) -> None:
     )
 
 
+async def no_place_left(sql: Sql) -> None:
+    """Twenty other addresses have just got an entry of their own in the log."""
+    await sql(
+        "INSERT INTO logged_ip (ip, own_entry_at, seen_at)"
+        " SELECT '192.0.2.' || number, now(), now() FROM generate_series(1, 20) AS number"
+    )
+
+
 async def reasons(sql: Sql) -> dict[str | None, int]:
     """How many tries were refused for which reason. None: they were not."""
     return dict(await sql("SELECT reason, sum(tries) FROM login_attempt GROUP BY reason"))
