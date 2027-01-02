@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax.
 
-**Status:** the owner said yes on 2027-01-02, with five small additions (13 to 17 in section 1). They are worked in here
+**Status:** the owner said yes on 2027-01-02, with five small additions (13 to 17 in section 1), and one more after task 6 (18). They are worked in here
 **Branch:** `backend/06-lockouts`, from `dev` (`23adb8b`)
 
 **Goal:** Nobody can try passwords or codes for hours, and no stranger can fill the log, the mailbox, the memory or the disk. The owner always has a way in.
@@ -34,6 +34,7 @@
 | 15 | (2027-01-02) Old sessions go by `expires_at`, never by `revoked_at`. The server may change `revoked_at`, so with that one a taken-over server could delete the sessions of today (tried by the owner) |
 | 16 | (2027-01-02) The owner's midnight is always a border between two rows of `login_attempt`. Otherwise the chart per day (feature 17) could never separate 23:50 and 00:10 again |
 | 17 | (2027-01-02) Nobody cuts off a slow sender, and strangers can fill the line of the passwords. Nothing is built for that now. Both go into the handover, as a point before anybody else can reach Enclave |
+| 18 | (2027-01-02, after task 6) **One call of `delete_old_rows()` takes at most 10,000 rows of each kind. So the nightly job calls it again, and each call is saved by itself, until it answers 0.** Otherwise the tables could still grow during an attack with very many addresses |
 
 ## 2. How it works
 
@@ -172,7 +173,7 @@ One function, `leave_trace`, writes down everything that somebody who is not sig
 | Job | When | What |
 | --- | --- | --- |
 | `write_joint_entry` | Every 5 minutes | Writes the joint entry if something is not told yet and the last one is an hour old |
-| `delete_old_rows` | Every night at 4:00. If the PC sleeps then, when it is back | Calls the function of section 3 |
+| `delete_old_rows` | Every night at 4:00. If the PC sleeps then, when it is back | Calls the function of section 3 again and again, until it answers 0. Each call is a transaction of its own, so what is deleted stays deleted, also when the worker stops in the middle |
 
 ## 8. The routes
 
@@ -348,10 +349,10 @@ def next_lock(locks_before: int) -> timedelta:
 **Consumes:** `waits.is_ahead`
 **Produces:** `TRIES = 5`; `LOCKS` (15 minutes, 1 hour, 24 hours); `FORGOTTEN_AFTER` (24 hours); `Standing(tries: int, locks: int, last_try_at: datetime | None, locked_until: datetime | None)`; `next_lock(locks_before: int) -> timedelta`; `is_locked(standing, now) -> bool`; `one_more(standing, now) -> Standing`; `numbers_for_the_page(standing, now) -> TriesLeft(tries_left: int, lock_seconds: int)`; `MOST_WRONG_CODES = 10`; `codes_closed_until(times: Sequence[datetime], now) -> datetime | None`; `one_more_wrong_code(times, now) -> list[datetime]`
 
-- [ ] **Step 1: Tests first.** One address through two days, without a database: 4, 3, 2, 1 left, lock of 15 minutes, 5 left, lock of 1 hour, lock of 24 hours, and then 15 minutes again. Four tries, 23 hours and 59 minutes: the fifth locks. 24 hours: 4 left. 1 second left is 1, never 0.
-- [ ] **Step 2: Tests first, the account.** Nine times in 24 hours: open. Ten: closed until the first is 24 hours old, to the second. Then one more wrong one closes it again. While it is closed, nothing is added.
-- [ ] **Step 3: Tests first, the wrong clock.** A lock, a last try and ten wrong codes that lie a year ahead count as over.
-- [ ] **Step 4:** Write everything but `next_lock`. **The owner's piece: explain, leave `TODO(human)` with a hint, and stop.** Then commit.
+- [x] **Step 1: Tests first.** One address through two days, without a database: 4, 3, 2, 1 left, lock of 15 minutes, 5 left, lock of 1 hour, lock of 24 hours, and then 15 minutes again. Four tries, 23 hours and 59 minutes: the fifth locks. 24 hours: 4 left. 1 second left is 1, never 0.
+- [x] **Step 2: Tests first, the account.** Nine times in 24 hours: open. Ten: closed until the first is 24 hours old, to the second. Then one more wrong one closes it again. While it is closed, nothing is added.
+- [x] **Step 3: Tests first, the wrong clock.** A lock, a last try and ten wrong codes that lie a year ahead count as over.
+- [x] **Step 4:** Write everything but `next_lock`. **The owner's piece: explain, leave `TODO(human)` with a hint, and stop.** Then commit.
 
 ### Task 7: The new kinds and their emails
 
@@ -419,7 +420,7 @@ def next_lock(locks_before: int) -> timedelta:
 
 **Produces:** `JobName.WRITE_JOINT_ENTRY`, `JobName.DELETE_OLD_ROWS`
 
-- [ ] **Step 1: Tests first.** Nothing to tell: no entry. Something untold and the last one is 59 minutes old: none. 60 minutes: one, with the numbers, and then none. Two workers at the same moment: one entry. The nightly job deletes, and it runs once when the PC has slept over it.
+- [ ] **Step 1: Tests first.** Nothing to tell: no entry. Something untold and the last one is 59 minutes old: none. 60 minutes: one, with the numbers, and then none. Two workers at the same moment: one entry. The nightly job deletes, and it runs once when the PC has slept over it. **More than 10,000 old rows of one kind:** one job deletes all of them, in several calls. When it breaks after the first call, the rows of this call are gone.
 - [ ] **Step 2:** Write it, see them pass, commit.
 
 ### Task 13: `try_it.py 6`
