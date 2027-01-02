@@ -366,7 +366,7 @@ The full rules, with every special case and the reasons, are in `docs/2026-12-28
 | `purge_bin` | Daily | Crypto-shred and erase items past retention, then empty provider trash. Try again to erase old parts that could not be erased after a move |
 | `close_shares` | Every 5 minutes | Close expired links and links that hit their download limit |
 | `write_joint_entry` | Every 5 minutes | Write the joint entry of the log, if something is not told yet and the last one is an hour old (D39) |
-| `delete_old_rows` | Daily, 04:00 | Call the function in the database that deletes what is old enough (D39) |
+| `delete_old_rows` | Daily, 04:00 | Call the function in the database that deletes what is old enough (D39), again and again, until nothing old is left. Each call is saved by itself |
 | `refresh_blocklists` (later) | Daily | Update the GeoLite2 database and the Tor exit list. Only with these checks, before anybody else can reach Enclave (D39) |
 | `sign_audit` | Weekly | Sign the newest audit hash (Ed25519) and email it |
 | `clean_uploads` | Hourly | Remove unfinished uploads older than 24 hours and their spool files |

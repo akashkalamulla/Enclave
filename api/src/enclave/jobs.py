@@ -18,6 +18,8 @@ TELL_AFTER = 2
 class JobName(StrEnum):
     DELIVER_ALERTS = auto()
     LOOK_FOR_LEFT_JOBS = auto()
+    WRITE_JOINT_ENTRY = auto()
+    DELETE_OLD_ROWS = auto()
 
 
 class TimedJob(Base):

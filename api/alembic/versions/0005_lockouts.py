@@ -75,32 +75,39 @@ def upgrade() -> None:
     # The only way to delete for the server, and it can't choose what goes. The function works with the
     # rights of the role that made it. So its search path is fixed: nobody can bring tables of their own.
     # It never looks at a time that the server may set back, like `revoked_at`.
-    # Only so many rows in one step, because a command has 30 seconds. The answer: how many are gone
+    # Only so many rows in one step, because a command has 30 seconds. The answer: how many are gone.
+    # MATERIALIZED: the old rows are chosen only once. Otherwise PostgreSQL may choose them again for each row
+    # of the table, and then the limit does not hold. And without `enable_nestloop = off`, it may compare each
+    # row with each other one. It does that when it believes that the table is nearly empty, as in the night
+    # after a big one: 7 seconds for 10,001 rows, and not 20 milliseconds
     op.execute(
         """
         CREATE FUNCTION delete_old_rows() RETURNS bigint
-        LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-          WITH attempts AS (
-            DELETE FROM public.login_attempt WHERE id IN (
-              SELECT id FROM public.login_attempt WHERE starts_at < now() - interval '90 days'
-              LIMIT 10000 FOR UPDATE SKIP LOCKED
-            ) RETURNING 1
+        LANGUAGE sql SECURITY DEFINER
+        SET search_path = pg_catalog, pg_temp
+        SET enable_nestloop = off
+        AS $$
+          WITH old_attempts AS MATERIALIZED (
+            SELECT id FROM public.login_attempt WHERE starts_at < now() - interval '90 days'
+            LIMIT 10000 FOR UPDATE SKIP LOCKED
+          ), old_sessions AS MATERIALIZED (
+            SELECT id FROM public.session WHERE expires_at < now() - interval '90 days'
+            LIMIT 10000 FOR UPDATE SKIP LOCKED
+          ), old_lockouts AS MATERIALIZED (
+            SELECT ip FROM public.ip_lockout
+            WHERE last_try_at IS NULL OR last_try_at < now() - interval '2 days'
+            LIMIT 10000 FOR UPDATE SKIP LOCKED
+          ), old_logged AS MATERIALIZED (
+            SELECT ip FROM public.logged_ip WHERE seen_at < now() - interval '2 days'
+            LIMIT 10000 FOR UPDATE SKIP LOCKED
+          ), attempts AS (
+            DELETE FROM public.login_attempt WHERE id IN (SELECT id FROM old_attempts) RETURNING 1
           ), sessions AS (
-            DELETE FROM public.session WHERE id IN (
-              SELECT id FROM public.session WHERE expires_at < now() - interval '90 days'
-              LIMIT 10000 FOR UPDATE SKIP LOCKED
-            ) RETURNING 1
+            DELETE FROM public.session WHERE id IN (SELECT id FROM old_sessions) RETURNING 1
           ), lockouts AS (
-            DELETE FROM public.ip_lockout WHERE ip IN (
-              SELECT ip FROM public.ip_lockout
-              WHERE last_try_at IS NULL OR last_try_at < now() - interval '2 days'
-              LIMIT 10000 FOR UPDATE SKIP LOCKED
-            ) RETURNING 1
+            DELETE FROM public.ip_lockout WHERE ip IN (SELECT ip FROM old_lockouts) RETURNING 1
           ), logged AS (
-            DELETE FROM public.logged_ip WHERE ip IN (
-              SELECT ip FROM public.logged_ip WHERE seen_at < now() - interval '2 days'
-              LIMIT 10000 FOR UPDATE SKIP LOCKED
-            ) RETURNING 1
+            DELETE FROM public.logged_ip WHERE ip IN (SELECT ip FROM old_logged) RETURNING 1
           )
           SELECT (SELECT count(*) FROM attempts) + (SELECT count(*) FROM sessions)
             + (SELECT count(*) FROM lockouts) + (SELECT count(*) FROM logged)

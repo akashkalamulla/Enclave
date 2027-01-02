@@ -2,10 +2,13 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
+from functools import partial
 
 from enclave.alerts.mail import MailServer
 from enclave.alerts.sending import SendingParts
+from enclave.auth.old_rows import delete_old_rows
+from enclave.auth.traces import write_joint_entry
 from enclave.config import WorkerSettings
 from enclave.db import make_engine, make_sessions
 from enclave.jobs import JobName
@@ -14,7 +17,7 @@ from enclave.news import Announcer
 from enclave.queue import Queue, QueueJob
 from enclave.worker import alive
 from enclave.worker.clock import Clock, TimedWork
-from enclave.worker.plans import Every
+from enclave.worker.plans import Daily, Every
 from enclave.worker.postman import Postman
 
 TICK_SECONDS = 5
@@ -37,10 +40,28 @@ async def run_worker(
     queue = Queue(settings.redis_url)
     mail = MailServer(settings.smtp_url)
     postman = Postman(SendingParts(sessions, mail, settings.owner_timezone, now))
-    left_jobs = TimedWork(
-        JobName.LOOK_FOR_LEFT_JOBS, Every(minutes=1), timedelta(minutes=1), queue.look_for_left_jobs
-    )
-    clock = Clock(sessions, [left_jobs, *more], now)
+    own = [
+        TimedWork(
+            JobName.LOOK_FOR_LEFT_JOBS,
+            Every(minutes=1),
+            longest=timedelta(minutes=1),
+            work=queue.look_for_left_jobs,
+        ),
+        TimedWork(
+            JobName.WRITE_JOINT_ENTRY,
+            Every(minutes=5),
+            longest=timedelta(minutes=1),
+            work=partial(write_joint_entry, sessions),
+        ),
+        TimedWork(
+            JobName.DELETE_OLD_ROWS,
+            Daily(time(4), settings.owner_timezone),
+            # After a flood there can be millions
+            longest=timedelta(hours=1),
+            work=partial(delete_old_rows, sessions),
+        ),
+    ]
+    clock = Clock(sessions, [*own, *more], now)
     try:
         async with asyncio.TaskGroup() as parts:
             parts.create_task(_must_not_end(_keep_time(clock)))

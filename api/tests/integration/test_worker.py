@@ -28,6 +28,7 @@ from enclave import queue as the_queue
 from enclave.alerts.sending import SendingParts, Sent, deliver_alerts
 from enclave.config import WorkerSettings
 from enclave.events import Kind
+from enclave.jobs import JobName
 from enclave.logs import configure_logging
 from enclave.news import Announcer
 from enclave.queue import Queue, QueueJob
@@ -138,6 +139,70 @@ async def test_every_minute_it_looks_for_the_jobs_of_a_killed_worker(
         await asyncio.sleep(0.2)
         now.forward(MINUTE)
         await until(nothing_left, PATIENCE)
+
+
+# What only time brings
+
+
+async def until_it_has_run(sql: Sql, job: JobName, times: int) -> None:
+    """From its beginning to its end."""
+
+    async def has_run() -> bool:
+        return await ended_runs(sql, job) >= times
+
+    await until(has_run, PATIENCE)
+
+
+async def ended_runs(sql: Sql, job: JobName) -> int:
+    found = await sql("SELECT run FROM timed_job WHERE name = :job AND running_until IS NULL", job=job)
+    return found[0][0] if found else 0
+
+
+@pytest.mark.usefixtures("quick")
+async def test_every_five_minutes_it_looks_if_the_log_still_has_to_hear_something(
+    settings: WorkerSettings, mail: FakeMailServer, now: WorkerClock, sql: Sql
+) -> None:
+    """After a flood no further try comes, so no request writes the last joint entry."""
+    # It is a second after a time like 10:10. So the next one, 10:15, does not come by itself during this test
+    now.forward(timedelta(seconds=601 - now().timestamp() % 600))
+    async with running_worker(settings, now):
+        await until_it_has_run(sql, JobName.WRITE_JOINT_ENTRY, 1)
+        await sql("UPDATE joint_entry SET told_at = now() - interval '1 hour', addresses = 179, tries = 712")
+        await asyncio.sleep(0.2)
+        assert mail.subjects == []
+        now.forward(5 * MINUTE)
+        async with asyncio.timeout(PATIENCE):
+            await mail.took_one.wait()
+    assert mail.subjects == ["Very many addresses tried to sign in"]
+    assert "179 of them, with 712 tries" in mail.received[0].get_content()
+
+
+@pytest.mark.usefixtures("quick")
+async def test_at_four_at_night_it_deletes_everything_that_is_old_enough(
+    settings: WorkerSettings, now: WorkerClock, sql: Sql
+) -> None:
+    job = JobName.DELETE_OLD_ROWS
+    tomorrow = (now() + timedelta(days=1)).astimezone(settings.owner_timezone)
+    now.forward(tomorrow.replace(hour=12, minute=0) - now())
+    async with running_worker(settings, now):
+        await until_it_has_run(sql, job, 1)
+        # 3:55 at the owner's home, and then 4:05
+        now.forward(timedelta(hours=15, minutes=55))
+        await asyncio.sleep(0.2)
+        assert await ended_runs(sql, job) == 1
+        now.forward(10 * MINUTE)
+        await until_it_has_run(sql, job, 2)
+
+        # More than the database takes in one step. And the PC sleeps over the next two nights
+        await sql(
+            "INSERT INTO logged_ip (ip, seen_at)"
+            " SELECT number, now() - interval '3 days' FROM generate_series(1, 25000) AS number"
+        )
+        now.forward(timedelta(days=2))
+        await until_it_has_run(sql, job, 3)
+        assert await sql("SELECT count(*) FROM logged_ip") == [(0,)]
+        await asyncio.sleep(0.2)
+        assert await ended_runs(sql, job) == 3
 
 
 # The mail server has a bad day

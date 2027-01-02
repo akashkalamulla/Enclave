@@ -138,6 +138,8 @@ _LOCKED_FOR = {"15": " for 15 minutes", "60": " for 1 hour", "1440": " for 24 ho
 _JOBS = {
     JobName.DELIVER_ALERTS: "sending alerts",
     JobName.LOOK_FOR_LEFT_JOBS: "looking for work that was left behind",
+    JobName.WRITE_JOINT_ENTRY: "writing the entry about very many addresses",
+    JobName.DELETE_OLD_ROWS: "deleting old tries and old sessions",
 }
 
 

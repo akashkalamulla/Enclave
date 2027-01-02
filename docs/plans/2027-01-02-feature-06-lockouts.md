@@ -420,8 +420,8 @@ def next_lock(locks_before: int) -> timedelta:
 
 **Produces:** `JobName.WRITE_JOINT_ENTRY`, `JobName.DELETE_OLD_ROWS`
 
-- [ ] **Step 1: Tests first.** Nothing to tell: no entry. Something untold and the last one is 59 minutes old: none. 60 minutes: one, with the numbers, and then none. Two workers at the same moment: one entry. The nightly job deletes, and it runs once when the PC has slept over it. **More than 10,000 old rows of one kind:** one job deletes all of them, in several calls. When it breaks after the first call, the rows of this call are gone.
-- [ ] **Step 2:** Write it, see them pass, commit.
+- [x] **Step 1: Tests first.** Nothing to tell: no entry. Something untold and the last one is 59 minutes old: none. 60 minutes: one, with the numbers, and then none. Two workers at the same moment: one entry. The nightly job deletes, and it runs once when the PC has slept over it. **More than 10,000 old rows of one kind:** one job deletes all of them, in several calls. When it breaks after the first call, the rows of this call are gone.
+- [x] **Step 2:** Write it, see them pass, commit.
 
 ### Task 13: `try_it.py 6`
 
