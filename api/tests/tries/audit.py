@@ -11,8 +11,6 @@ from tries.looking import NOT_ALLOWED, TEST_DATABASE, Enclave, connected, try_an
 from tries.report import Report, Step
 from tries.server import running_server
 
-from enclave.db import make_engine
-
 EMAIL, PASSWORD = "test@example.com", "only a test password"
 # What the made-up owner does, and so what the log must show
 STORY = [
@@ -104,22 +102,22 @@ class Story:
         self._report.step(
             "The strong key can switch the guard off. I do that, and make the wrong password look fine."
         )
-        await self._with_the_strong_key("ALTER TABLE audit_event DISABLE TRIGGER USER")
-        await self._with_the_strong_key(f"UPDATE audit_event SET result = 'allowed' WHERE seq = {TO_HIDE}")
+        await database.change("ALTER TABLE audit_event DISABLE TRIGGER USER")
+        await database.change(f"UPDATE audit_event SET result = 'allowed' WHERE seq = {TO_HIDE}")
         await self._check_says(TO_HIDE)
         self._report.say("I put the old word back.")
-        await self._with_the_strong_key(f"UPDATE audit_event SET result = 'failed' WHERE seq = {TO_HIDE}")
+        await database.change(f"UPDATE audit_event SET result = 'failed' WHERE seq = {TO_HIDE}")
         await self._check_says(None)
 
     async def a_missing_end_is_found(self) -> None:
         self._report.step(f"I remove the newest entry, number {len(STORY)}. The others still fit together.")
-        await self._with_the_strong_key(
+        await database.change(
             f"CREATE TABLE put_aside AS SELECT * FROM audit_event WHERE seq = {len(STORY)}",
             f"DELETE FROM audit_event WHERE seq = {len(STORY)}",
         )
         await self._check_says(len(STORY))
         self._report.say("I put it back.")
-        await self._with_the_strong_key(
+        await database.change(
             "INSERT INTO audit_event SELECT * FROM put_aside",
             "DROP TABLE put_aside",
             "ALTER TABLE audit_event ENABLE TRIGGER USER",
@@ -179,13 +177,6 @@ class Story:
         async with connected(database.address("db_app_url")) as connection:
             rows = await connection.execute(text("SELECT seq, e::text FROM audit_event AS e ORDER BY seq"))
             return {seq: row for seq, row in rows}
-
-    async def _with_the_strong_key(self, *commands: str) -> None:
-        engine = make_engine(database.address("db_migrate_url"))
-        async with engine.begin() as connection:
-            for command in commands:
-                await connection.execute(text(command))
-        await engine.dispose()
 
 
 _CHANGE = f"UPDATE audit_event SET result = 'changed by me' WHERE seq = {TO_HIDE}"

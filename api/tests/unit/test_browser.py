@@ -4,6 +4,8 @@ import pytest
 from browser import Browser, WeakCookie
 from fastapi import FastAPI, Request, Response
 
+from enclave.ip import VisitorIp
+
 GOOD = "__Host-enclave=token; Path=/; Secure; HttpOnly; SameSite=strict; Max-Age=60"
 
 
@@ -17,6 +19,10 @@ def a_server(cookie: str) -> FastAPI:
     @app.post("/api/v1/seen")
     async def seen(request: Request) -> dict[str, str]:
         return {"csrf": request.headers.get("x-csrf-token", ""), **request.cookies}
+
+    @app.get("/api/v1/who")
+    async def who(ip: VisitorIp) -> str:
+        return ip
 
     return app
 
@@ -35,6 +41,17 @@ async def test_it_sends_back_what_it_got_and_forgets_what_is_deleted() -> None:
 async def test_it_does_not_take_a_weak_cookie(missing: str) -> None:
     with pytest.raises(WeakCookie):
         await Browser(a_server(GOOD.replace(missing, ""))).get("/cookie")
+
+
+async def test_each_one_has_an_address_of_its_own() -> None:
+    """Otherwise five wrong tries of one test would lock out the next one."""
+    server = a_server(GOOD)
+    first = Browser(server)
+    browsers = [first, Browser(server), Browser(server, "203.0.113.7")]
+    seen = [(await one.get("/who")).json() for one in browsers]
+    assert len(set(seen)) == 3
+    assert seen[2] == "203.0.113.7"
+    assert (await first.copy().get("/who")).json() == seen[0]
 
 
 async def test_it_does_not_take_a_cookie_for_other_addresses_too() -> None:

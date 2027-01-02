@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import database
 from pydantic import SecretStr
@@ -33,6 +34,12 @@ async def connected(address: SecretStr) -> AsyncIterator[AsyncConnection]:
         yield connection
         await connection.rollback()
     await engine.dispose()
+
+
+async def one_value(question: str) -> Any:
+    """What the test database answers."""
+    async with connected(database.address("db_app_url")) as connection:
+        return await connection.scalar(text(question))
 
 
 async def try_and_undo(connection: AsyncConnection, command: Executable) -> tuple[str | None, str]:

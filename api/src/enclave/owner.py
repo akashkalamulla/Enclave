@@ -3,7 +3,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, CheckConstraint, Index, false, func, select, text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, false, func, select, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +20,7 @@ class Owner(Base):
         # So a readable password can never get into the database, whatever the code does
         CheckConstraint("starts_with(password_hash, '$argon2id$')", name="password_hashed"),
         CheckConstraint("wrong_codes >= 0", name="wrong_codes"),
+        CheckConstraint("cardinality(wrong_code_times) <= 10", name="wrong_code_times"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
@@ -34,6 +36,10 @@ class Owner(Base):
     totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
     # In a row, and only those that came with the right password
     wrong_codes: Mapped[int] = mapped_column(server_default="0")
+    # When they came, the oldest first. Ten of them in 24 hours close the codes from the app (D39)
+    wrong_code_times: Mapped[list[datetime]] = mapped_column(
+        ARRAY(DateTime(timezone=True)), server_default="{}"
+    )
     # The number of an entry. The bell on the page counts only the alerts after it
     alerts_seen_up_to: Mapped[int] = mapped_column(BigInteger, server_default="0")
 

@@ -18,7 +18,7 @@ If something isn't covered, **ask the owner**. Don't invent features, routes or 
 1. The server, workers, database and cloud providers **never** see plaintext contents, file or folder names, Recent history, the passphrase, the vault key or file keys. All of that is encrypted and decrypted **only in the browser's crypto Web Worker**, and the page reaches it only through `web/src/crypto/client.ts`.
 2. **Nothing key-shaped or decrypted** goes into `localStorage`, `sessionStorage`, IndexedDB, any cache or any log.
 3. **There is no single-factor sign-in path.** That means passkey, or password **and** TOTP together, then new-device approval, then the passphrase in the browser.
-4. Every security-relevant action writes an **audit event in the same transaction**. The audit table is INSERT-only.
+4. Every security-relevant action writes an **audit event in the same transaction**. The audit table is INSERT-only. One exception (D39): tries to sign in from addresses without a place in the log are counted in the same transaction, and the log gets one joint entry for them.
 5. **Risky actions require step-up** (a passkey within 5 minutes).
 6. **Secrets come from files in `secrets/`**, never from code, git, environment variables or the database.
 7. **Never log** secrets, tokens, cookies, passwords, emails or names.
@@ -44,7 +44,7 @@ If something isn't covered, **ask the owner**. Don't invent features, routes or 
 - Python 3.12+, fully typed, `mypy --strict` clean, `ruff` formatting and lint.
 - FastAPI routers per feature folder; Pydantic v2 models for every request and response, with `extra="forbid"` on request models.
 - Async everywhere: SQLAlchemy 2.0 async sessions, `httpx.AsyncClient`, no blocking I/O in request paths.
-- Security checks are dependencies (`current_session`, `require_step_up`, `require_folder_passkey`, `rate_limit`, `gate_checks`), not inline `if`s.
+- Security checks are dependencies (`current_session`, `require_step_up`, `require_folder_passkey`, `rate_limit`), not inline `if`s. Only the counting of a try (`counted_try`, D39) stands in the route: a request with a wrong form must not cost a try.
 - All security events go through `record_event()`.
 - Errors use the conventions in `03-architecture.md` §5. A generic message for auth failures, never which check failed.
 - Use `secrets`/`os.urandom` for randomness. Compare secrets with `hmac.compare_digest`.
@@ -67,6 +67,9 @@ If something isn't covered, **ask the owner**. Don't invent features, routes or 
 | Search file names on the server | Build the search index in the browser after decrypting (`GET /folders/tree` + lists) |
 | Return "wrong password" versus "wrong code" versus "country blocked" | Return one generic message; record the real reason only in the audit log |
 | Accept the password and then ask for TOTP in a way that reveals the password was right | Check both before any success signal; the same "no" for everything; correct password + 3 wrong codes in a row fires the **tripwire** (D36) |
+| Count a wrong try after the calculation, or in Redis | Count it in PostgreSQL **before** the calculation, and take it back when it was right. Otherwise 50 tries at the same moment all get through (D39) |
+| Let the numbers on the page (tries left, how long the lock lasts) depend on what was wrong | They depend only on the address (D39) |
+| Show a protection that is not built yet, like the country check | Leave it out until it exists (D39) |
 | Use bearer tokens in `localStorage` | Use an `HttpOnly` `Secure` `SameSite=Strict` cookie + CSRF header |
 | Delete the old piece, then upload the new one | Write the new piece, verify its hash, update the DB, **then** delete the old one |
 | Put 2 parts of the same segment on one account, or 2 of them on MEGA | Every part on a different account, at most one on MEGA. Only `plan_places` picks accounts, never a second piece of code |
@@ -95,6 +98,7 @@ Personal zero-knowledge cloud vault (FastAPI + React, Docker). Spec: docs/plan.m
 - Nothing key-shaped or decrypted in localStorage, sessionStorage, IndexedDB, caches or logs.
 - No single-factor sign-in. Passkey, or password AND TOTP; then device approval; then passphrase in the browser.
 - Every security event writes to the audit log in the same transaction. The audit table is INSERT-only.
+  One exception (D39): tries from addresses without a place in the log are counted in the same transaction, and get one joint entry.
 - Risky actions need step-up (passkey within 5 min).
 - Secrets come from files in secrets/, never code, git, env vars or the database.
 - Never log secrets, tokens, cookies, passwords, email addresses or file names.

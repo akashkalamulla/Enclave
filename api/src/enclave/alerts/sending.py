@@ -15,8 +15,17 @@ from sqlalchemy.sql.dml import Update
 
 from enclave.alert_tables import AlertChannel, AlertDelivery, ChannelKind
 from enclave.alerts.due import PAUSE, WAITS, Due, Waiting, due_letters
-from enclave.alerts.letters import PASSWORD_WAS_RIGHT, Collected, Moment, Told, collected_as, write_letter
+from enclave.alerts.letters import (
+    COLLECTED_KINDS,
+    ONLY_THE_CODE_WAS_WRONG,
+    Collected,
+    Moment,
+    Told,
+    collected_as,
+    write_letter,
+)
 from enclave.alerts.mail import MailFailed, MailServer
+from enclave.auth.limits import codes_closed_until
 from enclave.errors import log_bug
 from enclave.events import AuditEvent, Kind
 from enclave.jobs import TimedJob
@@ -26,7 +35,7 @@ from enclave.waits import wait_after
 # For a whole run. It must be over before the first email of this run is due again
 RUN_SECONDS = 45
 MOST_EMAILS = 20
-# So many alerts are read at once. Only wrong passwords can ever be more
+# So many alerts are read at once. Only what strangers do without the password can ever be more
 MOST_WAITING = 10_000
 
 _log = structlog.get_logger()
@@ -35,7 +44,7 @@ _EMAIL = select(AlertChannel.id).where(AlertChannel.kind == ChannelKind.EMAIL).s
 # Also when somebody has switched the channel off since then: what was saved for it goes out
 _NOT_DELIVERED = (AlertDelivery.channel_id == _EMAIL, AlertDelivery.delivered_at.is_(None))
 # What an email needs from an entry. Without the rest, a run with 10,000 entries is much faster
-_TOLD = (AuditEvent.seq, AuditEvent.kind, AuditEvent.at, AuditEvent.details)
+_TOLD = (AuditEvent.seq, AuditEvent.kind, AuditEvent.at, AuditEvent.ip, AuditEvent.details)
 
 
 @dataclass(frozen=True)
@@ -126,10 +135,17 @@ async def _look(due: Due, parts: SendingParts) -> tuple[str, Moment]:
     works_again = exists().where(TimedJob.name == newest.word("job"), TimedJob.failures == 0)
     async with parts.sessions() as session:
         found = await session.execute(
-            select(Owner.email, Owner.must_change_password, changed_since, works_again)
+            select(
+                Owner.email, Owner.must_change_password, Owner.wrong_code_times, changed_since, works_again
+            )
         )
-        address, must_change, changed, works = found.one()
-    return address, Moment(must_change, password_changed_since=changed, job_works_again=works)
+        address, must_change, wrong_code_times, changed, works = found.one()
+    return address, Moment(
+        must_change,
+        password_changed_since=changed,
+        job_works_again=works,
+        app_codes_closed_until=codes_closed_until(wrong_code_times, parts.clock()),
+    )
 
 
 async def _note(due: Due, parts: SendingParts) -> None:
@@ -151,17 +167,17 @@ async def _note(due: Due, parts: SendingParts) -> None:
 
 
 async def _waiting(session: AsyncSession) -> list[Waiting]:
-    """Each alert without an email, and of each kind the oldest first."""
-    wrong_passwords_last = case(
-        (AuditEvent.kind != Kind.SIGN_IN_REFUSED, 1),
-        (AuditEvent.details["reason"].astext.in_(PASSWORD_WAS_RIGHT), 2),
+    """Each alert without an email, and of each group the oldest first."""
+    without_the_password_last = case(
+        (AuditEvent.kind.not_in(COLLECTED_KINDS), 1),
+        (AuditEvent.details["reason"].astext.in_(ONLY_THE_CODE_WAS_WRONG), 2),
         else_=3,
     )
     found = await session.execute(
         select(*_TOLD, AlertDelivery.attempts, AlertDelivery.next_try_at)
         .join(AlertDelivery, AlertDelivery.audit_seq == AuditEvent.seq)
         .where(*_NOT_DELIVERED)
-        .order_by(wrong_passwords_last, AuditEvent.seq)
+        .order_by(without_the_password_last, AuditEvent.seq)
         .limit(MOST_WAITING)
     )
     return [Waiting(_told(row), row.attempts, row.next_try_at) for row in found]
@@ -170,7 +186,7 @@ async def _waiting(session: AsyncSession) -> list[Waiting]:
 async def _delivered(
     session: AsyncSession, waiting: Sequence[Waiting], now: datetime
 ) -> Mapping[Collected, list[datetime]]:
-    """When emails about wrong sign-ins went out. Only those that can still matter for the waiting ones."""
+    """When the emails about each group of tries went out. Only those that can still matter."""
     first = min([now, *(one.told.at for one in waiting if collected_as(one.told))])
     found = await session.execute(
         select(*_TOLD, AlertDelivery.delivered_at)
@@ -180,18 +196,18 @@ async def _delivered(
             # One row for each email
             AlertDelivery.audit_seq == AlertDelivery.sent_as,
             AlertDelivery.delivered_at > first - PAUSE,
-            AuditEvent.kind == Kind.SIGN_IN_REFUSED,
+            AuditEvent.kind.in_(COLLECTED_KINDS),
         )
     )
     delivered = defaultdict[Collected, list[datetime]](list)
     for row in found:
-        if kind := collected_as(_told(row)):
-            delivered[kind].append(row.delivered_at)
+        if group := collected_as(_told(row)):
+            delivered[group].append(row.delivered_at)
     return delivered
 
 
 def _told(row: Row[*tuple[Any, ...]]) -> Told:
-    return Told(row.seq, row.kind, row.at, row.details)
+    return Told(row.seq, row.kind, row.at, row.ip, row.details)
 
 
 def _rows_of(due: Due) -> Update:

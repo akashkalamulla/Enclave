@@ -1,5 +1,6 @@
 """The test mailbox, the same one that the owner opens in the browser."""
 
+import secrets
 from dataclasses import dataclass
 from email import message_from_bytes
 from email.policy import default
@@ -16,11 +17,18 @@ class Email:
     text: str
 
 
-class Mailbox:
-    """The emails to one address. It deletes none, and for the owner each one stays new."""
+def new_address() -> str:
+    return f"test-{secrets.token_hex(4)}@example.com"
 
-    def __init__(self, address: str) -> None:
-        self.address = address
+
+class Mailbox:
+    """The emails to one address. It deletes none, and for the owner each one stays new.
+
+    Each time it is a new address. So it does not matter what an older run has left here.
+    """
+
+    def __init__(self) -> None:
+        self.address = new_address()
         self._given_out: set[str] = set()
 
     async def next_one(self, seconds: float) -> Email | None:

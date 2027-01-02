@@ -4,6 +4,12 @@
 	admin off
 	persist_config off
 	auto_https off
+	# Who may tell us for whom it asks? Only what stands directly in front of us: this PC and Docker, where
+	# Tailscale Serve comes in. Never `private_ranges`: the devices in Tailscale are in there too.
+	# The same list is in api/src/enclave/ip.py
+	servers {
+		trusted_proxies static 127.0.0.0/8 ::1/128 172.16.0.0/12 192.168.0.0/16
+	}
 	# An error line would hold the whole address of the request, and that can hold a token
 	log {
 		format filter {

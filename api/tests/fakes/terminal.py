@@ -46,7 +46,7 @@ class Terminal:
     def press_ctrl_c(self) -> None:
         os.write(self._ours, b"\x03")
 
-    def exit_code(self, seconds: float) -> int | None:
+    def exit_code(self, seconds: float = 30) -> int | None:
         """None: after this time it still runs."""
         end = time.monotonic() + seconds
         while self._program.poll() is None and time.monotonic() < end:

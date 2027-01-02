@@ -88,6 +88,6 @@ def test_one_ctrl_c_is_enough(question: str) -> None:
             window.type("only a test password")
             window.wait_for("your app shows now")
         window.press_ctrl_c()
-        assert window.exit_code(seconds=3) == 1
+        assert window.exit_code() == 1
         assert "Stopped." in window.said and "Traceback" not in window.said
         assert window.shows_typed_letters()

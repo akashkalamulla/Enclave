@@ -8,8 +8,10 @@ from fastapi import FastAPI
 
 from enclave import audit, health, live
 from enclave.alerts import routes as alerts
-from enclave.auth import new_password, sessions, setup, sign_in
+from enclave.auth import new_password, security, sessions, setup, sign_in, tries
 from enclave.auth.passwords import Passwords
+from enclave.auth.turns import Turns
+from enclave.body_limit import BodyLimit
 from enclave.config import ServerSettings, load_server_settings
 from enclave.db import database_answers, make_engine, make_sessions
 from enclave.errors import install_error_handlers
@@ -43,13 +45,16 @@ def create_app(
     app = FastAPI(title="Enclave", docs_url=None, redoc_url=None, openapi_url=None, lifespan=while_it_runs)
     app.state.settings = settings
     app.state.server_key = ServerKey(settings.server_master_key)
+    app.state.turns = Turns()
     app.state.passwords = passwords
     app.state.clock = time.time
     app.state.sessions = db_sessions
     app.state.hub = hub
     app.state.health_checks = [database_answers(engine)] if checks is None else list(checks)
     install_error_handlers(app)
+    # The last one is the outermost: it also gives its headers to what the first one refuses
+    app.add_middleware(BodyLimit)
     app.add_middleware(AnswerMiddleware, version=settings.enclave_version)
-    for part in (health, setup, sign_in, new_password, sessions, audit, alerts, live):
+    for part in (health, setup, tries, sign_in, new_password, security, sessions, audit, alerts, live):
         app.include_router(part.router, prefix="/api/v1")
     return app

@@ -106,9 +106,10 @@ async def test_the_check_names_the_first_number_that_does_not_fit(
 async def test_a_changed_entry_with_a_new_hash_is_noticed_one_later(
     changed: int, first_break: int, log: list[Entry], browser: Browser, sql: Sql
 ) -> None:
-    new_hash = hash_of(replace(log[changed - 1], result="blocked"))
+    # A word that no entry has, so it is always a change
+    new_hash = hash_of(replace(log[changed - 1], result="nonsense"))
     await sql(
-        "UPDATE audit_event SET result = 'blocked', hash = :new_hash WHERE seq = :changed",
+        "UPDATE audit_event SET result = 'nonsense', hash = :new_hash WHERE seq = :changed",
         new_hash=new_hash,
         changed=changed,
     )
@@ -147,7 +148,7 @@ async def test_an_entry_that_arrives_during_the_check_is_no_break(
         async with real() as session:
             yield session
         async with real.begin() as session:
-            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER)
+            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER, None)
 
     assert await check_log(busy) == Checked(9, None)  # type: ignore[arg-type]
     assert len(await whole_log(sql)) > 9
@@ -198,7 +199,7 @@ async def test_page_after_page_shows_every_number_once(
             break
         # Something happens while the owner reads
         async with app.state.sessions.begin() as session:
-            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER)
+            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER, None)
     assert seen == [[9, 8, 7, 6], [5, 4, 3, 2], [1]]
     assert body["total"] == 11
 
@@ -219,22 +220,37 @@ async def test_the_normal_page_has_fifty(log: list[Entry], browser: Browser, mig
 @pytest.mark.parametrize(
     ("group", "kinds"),
     [
-        ("sign_ins", {"signed_in", "recovery_code_used", "sign_in_refused", "tripwire_fired", "signed_out"}),
+        (
+            "sign_ins",
+            {
+                "signed_in",
+                "recovery_code_used",
+                "sign_in_refused",
+                "tripwire_fired",
+                "app_codes_closed",
+                "address_locked",
+                "address_blocked",
+                "many_addresses",
+                "signed_out",
+            },
+        ),
         (
             "keys_settings",
             {"setup_started", "authenticator_added", "password_changed", "test_alert", "job_failed"},
         ),
-        ("blocked", {"tripwire_fired"}),
+        ("blocked", {"tripwire_fired", "app_codes_closed", "address_locked", "address_blocked"}),
     ],
 )
 async def test_a_tab_shows_only_its_kinds(
-    group: str, kinds: set[str], log: list[Entry], browser: Browser
+    group: str, kinds: set[str], log: list[Entry], browser: Browser, migrator: AsyncEngine
 ) -> None:
+    await _forget(migrator)
+    log = await fill(migrator, len(Kind))
     wanted = [entry.seq for entry in reversed(log) if entry.kind in kinds]
     body = await page(browser, group=group)
-    assert numbers(body) == wanted and wanted
+    assert numbers(body) == wanted and len(wanted) == len(kinds)
     # The number beside it is always the whole log
-    assert body["total"] == 9
+    assert body["total"] == len(Kind)
     since = log[3].at
     later = [entry.seq for entry in reversed(log) if entry.kind in kinds and entry.at >= since]
     assert numbers(await page(browser, group=group, since=since.isoformat())) == later
@@ -250,6 +266,33 @@ async def test_since_counts_from_exactly_that_moment_in_every_time_zone(
     assert numbers(await page(browser, since=later)) == [9, 8, 7]
 
 
+async def test_the_search_finds_every_entry_of_an_address(app: FastAPI, browser: Browser) -> None:
+    strange, network, phone = "203.0.113.7", "2001:db8:1:2::/64", "fd7a:115c:a1e0::5"
+    async with app.state.sessions.begin() as session:
+        for kind, ip in (
+            (Kind.SIGN_IN_REFUSED, strange),
+            (Kind.SIGN_IN_REFUSED, network),
+            (Kind.TRIPWIRE_FIRED, strange),
+            (Kind.SIGNED_IN, phone),
+            (Kind.JOB_FAILED, None),
+        ):
+            await record_event(session, kind, Actor.UNKNOWN, ip)
+    for typed, found in {
+        # The sign-in of the fixture
+        browser.ip: [1],
+        strange: [4, 2],
+        # As it stands in the log, and as somebody reads it in another program
+        network: [3],
+        "2001:DB8:1:2:3:4:5:6": [3],
+        phone: [5],
+        "198.51.100.1": [],
+    }.items():
+        assert numbers(await page(browser, ip=typed)) == found, typed
+    # Together with a tab and a time
+    assert numbers(await page(browser, ip=strange, group="blocked")) == [4]
+    assert numbers(await page(browser, ip=strange, since="2100-01-01T00:00:00Z")) == []
+
+
 @pytest.mark.parametrize(
     ("name", "typed"),
     [
@@ -263,6 +306,11 @@ async def test_since_counts_from_exactly_that_moment_in_every_time_zone(
         ("since", "0001-01-01T00:00:00+14:00"),
         ("since", "9999-12-31T23:59:59-14:00"),
         ("group", "everything"),
+        ("ip", "passport.pdf"),
+        ("ip", "203.0.113.7:80"),
+        ("ip", "203.0.113.0/24"),
+        ("ip", ""),
+        ("ip", "1" * 51),
         ("groups", "blocked"),
     ],
 )

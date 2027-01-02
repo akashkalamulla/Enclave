@@ -10,7 +10,7 @@ from sqlalchemy import CheckConstraint, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from enclave.auth.passwords import Passwords
+from enclave.auth.passwords import Place
 from enclave.db import Base
 from enclave.readable import ALPHABET
 
@@ -42,11 +42,11 @@ class RecoveryCode(Base):
     used_at: Mapped[datetime | None]
 
 
-async def new_set(passwords: Passwords) -> dict[str, str]:
+async def new_set(place: Place) -> dict[str, str]:
     """Ten new codes, and the hash of each. The owner sees the codes once, and only the hashes are saved."""
     codes = ["".join(secrets.choice(ALPHABET) for _ in range(_SIGNS)) for _ in range(CODES_IN_A_SET)]
-    first = await passwords.hash(SecretStr(codes[0]))
-    hashes = [first] + [await passwords.hash_like(SecretStr(code), first) for code in codes[1:]]
+    first = await place.hash(SecretStr(codes[0]))
+    hashes = [first] + [await place.hash_like(SecretStr(code), first) for code in codes[1:]]
     return {f"{code[:4]}-{code[4:]}": hashed for code, hashed in zip(codes, hashes, strict=True)}
 
 

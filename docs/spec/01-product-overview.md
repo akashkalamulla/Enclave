@@ -16,7 +16,7 @@ The owner has important files: identity documents, finance records, family video
 - It **keeps some accounts apart**. Each account is either in the **storage pool**, which fills by itself, or a **primary account**, for an account the owner uses every day, like the main or the office Drive.
 - It **encrypts everything in the browser** (zero-knowledge). Google, MEGA and even the Enclave server see only random-named encrypted pieces.
 - It **spreads every file across accounts** as 3 pieces where any 2 rebuild it (or 2 full copies on different accounts), so one lost, locked or hacked account loses nothing. The only exception is a file whose backup the owner turned off.
-- It **guards the front door hard**: passkey or password + authenticator code, phone approval for any new device, a vault passphrase, lockouts, a country allowlist, Tor and VPN blocking, instant alerts and a tamper-evident log.
+- It **guards the front door hard**: passkey or password + authenticator code, phone approval for any new device, a vault passphrase, lockouts, instant alerts and a tamper-evident log. Before anybody else can reach it, a country allowlist and Tor blocking too (D39).
 
 ## Who uses it
 
@@ -49,8 +49,8 @@ Enclave is **single-owner by design**. There are no teams, roles or multi-user s
   2. **Approve this new device:** a browser that has never signed in shows a 2-digit number. The owner's phone shows 3 numbers, and the owner taps the matching one within 2 minutes. Known devices skip this step for 30 days. If the phone isn't nearby, a single-use recovery code works instead.
   3. **Unlock your vault:** the vault passphrase is typed in the browser. The key is derived locally with Argon2id and never sent to the server.
 - **Authenticator app (TOTP).** Works with Microsoft Authenticator, Google Authenticator, 1Password, Aegis and similar apps. Setup is by QR code. There are 10 single-use recovery codes, which work in place of a code together with the password, and an optional "always ask for a code", even after a passkey.
-- **Lockouts:** 5 failed tries per IP → 15 min lockout, then 1 h, then 24 h.
-- **Risk checks:** a country allowlist (default: Sri Lanka only), and Tor, VPN and proxy blocking.
+- **Lockouts:** 5 failed tries per IP → 15 min lockout, then 1 h, then 24 h. And a limit for the whole account: after 10 wrong codes with the right password in 24 hours, codes from the app are refused for a while. A recovery code still works (D39).
+- **Risk checks:** a country allowlist (default: Sri Lanka only) and Tor blocking. They are built before anybody else than the owner can reach Enclave, not earlier (D39).
 - **Leaked-password tripwire:** a correct password with 3 wrong codes in a row, or with a denied approval, locks the vault everywhere, signs out all devices and forces a new password (D36).
 - **Step-up:** risky actions ask for a fresh passkey tap.
 - **Sessions:** 12-hour sessions (setting: 4, 12 or 24 h). The vault auto-locks after 15 min idle (setting: 5, 15 or 60 min). There are "Sign out other devices" and "Lock vault everywhere" buttons.
@@ -126,11 +126,11 @@ Enclave is **single-owner by design**. There are no teams, roles or multi-user s
 ### Alerts and audit
 
 - **Channels:** email, phone push (installed web app), Telegram bot and webhooks (Discord, Slack). Each channel has a "Send test alert" button.
-- **Always on:** the leaked-password tripwire, a used recovery code, a new owner password, a new authenticator, and a background job that failed twice (D38).
+- **Always on:** the leaked-password tripwire, a used recovery code, a new owner password, a new authenticator, a background job that failed twice (D38), and the limit for the whole account (D39).
 - **Alert rules, each with a switch:**
   - Any sign-in, even the owner's
   - A failed sign-in or a lockout
-  - A new device, country or network (high priority)
+  - A new device or network, and a new country once the country check exists (high priority)
   - A share link opened
   - An API key used from a new IP
   - The recovery kit downloaded or the vault key changed
@@ -175,7 +175,7 @@ Enclave is **single-owner by design**. There are no teams, roles or multi-user s
 | `MAX_UPLOAD_BYTES` 5 GB cap | No file-size cap: chunked, segmented and resumable |
 | Upload routing policies (which account gets a file) | Placement engine: a storage pool and primary accounts, 2-of-3 erasure coding or full copies, and a choice for each folder or file |
 | Bearer tokens | `HttpOnly` `Secure` `SameSite=Strict` session cookies + CSRF |
-| Standard login | Passkeys, TOTP, number-match device approval, lockouts, geo and Tor blocking, tripwire, alerts, hash-chained audit log |
+| Standard login | Passkeys, TOTP, number-match device approval, lockouts, tripwire, alerts, hash-chained audit log, and geo and Tor blocking before anybody else can reach it |
 
 ## Provider facts that shape the design (as researched Nov 2026; re-check before relying on them)
 

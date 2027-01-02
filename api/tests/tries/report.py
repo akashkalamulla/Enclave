@@ -2,6 +2,8 @@
 
 from collections.abc import Awaitable, Callable
 
+import httpx2
+
 
 class Report:
     """What the owner reads."""
@@ -17,6 +19,14 @@ class Report:
     def came_out(self, good: bool, words: str) -> None:
         self.wrong += not good
         print(f"   {' ok  ' if good else 'WRONG'} {words}")
+
+    def answered(self, answer: httpx2.Response, expected: str, words: str) -> None:
+        """`expected` is the number of the answer, and its word if it has one: "401 wrong_sign_in"."""
+        body = answer.json() if answer.content else {}
+        said = str(answer.status_code)
+        if isinstance(body, dict):
+            said = " ".join([said, *(body[name] for name in ("code", "next") if name in body)])
+        self.came_out(said == expected, f"{words}. [{said}]")
 
     def say(self, words: str) -> None:
         print(f"         {words}")

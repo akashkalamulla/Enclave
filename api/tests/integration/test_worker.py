@@ -8,6 +8,7 @@ import sys
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 import database
@@ -22,12 +23,15 @@ from helpers import SETTINGS, Sql, happens, until
 from pydantic import SecretStr
 from redis.asyncio import Redis
 from signing_in import NO, sign_in
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 from worker import running_worker, worker_settings
 
 from enclave import queue as the_queue
 from enclave.alerts.sending import SendingParts, Sent, deliver_alerts
 from enclave.config import WorkerSettings
 from enclave.events import Kind
+from enclave.jobs import JobName
 from enclave.logs import configure_logging
 from enclave.news import Announcer
 from enclave.queue import Queue, QueueJob
@@ -38,6 +42,8 @@ from enclave.worker.postman import Postman
 from enclave.worker.program import run_worker
 
 MINUTE = timedelta(minutes=1)
+# For what comes sooner or later. A program of its own needs 4 seconds to start, and much more on a busy PC
+PATIENCE = 30
 
 
 @pytest.fixture
@@ -89,15 +95,14 @@ async def test_the_email_about_a_wrong_sign_in_comes_at_once(
     now: WorkerClock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # So only the job in the queue can be the reason
+    # So only the job in the queue can be the reason. Without it, the email would need a minute
     monkeypatch.setattr(the_postman, "LOOK_SECONDS", 60)
     async with running_worker(settings, now):
         await until(is_alive)
         await asyncio.sleep(1.1)
-        began = time.monotonic()
         assert await sign_in(Browser(app), "123456", password="wrong") == NO
-        await mail.took_one.wait()
-        assert time.monotonic() - began < 2
+        async with asyncio.timeout(PATIENCE):
+            await mail.took_one.wait()
     assert mail.subjects == ["Wrong sign-in"]
 
 
@@ -108,6 +113,7 @@ async def test_without_redis_it_comes_within_ten_seconds(
     async with running_worker(gone, now):
         await until(is_alive)
         assert await sign_in(Browser(app), "123456", password="wrong") == NO
+        # This is no patience: the ten seconds are what we promise (D38)
         async with asyncio.timeout(10):
             await mail.took_one.wait()
     assert mail.subjects == ["Wrong sign-in"]
@@ -135,7 +141,71 @@ async def test_every_minute_it_looks_for_the_jobs_of_a_killed_worker(
         assert await left() == 1
         await asyncio.sleep(0.2)
         now.forward(MINUTE)
-        await until(nothing_left, seconds=3)
+        await until(nothing_left, PATIENCE)
+
+
+# What only time brings
+
+
+async def until_it_has_run(sql: Sql, job: JobName, times: int) -> None:
+    """From its beginning to its end."""
+
+    async def has_run() -> bool:
+        return await ended_runs(sql, job) >= times
+
+    await until(has_run, PATIENCE)
+
+
+async def ended_runs(sql: Sql, job: JobName) -> int:
+    found = await sql("SELECT run FROM timed_job WHERE name = :job AND running_until IS NULL", job=job)
+    return found[0][0] if found else 0
+
+
+@pytest.mark.usefixtures("quick")
+async def test_every_five_minutes_it_looks_if_the_log_still_has_to_hear_something(
+    settings: WorkerSettings, mail: FakeMailServer, now: WorkerClock, sql: Sql
+) -> None:
+    """After a flood no further try comes, so no request writes the last joint entry."""
+    # It is a second after a time like 10:10. So the next one, 10:15, does not come by itself during this test
+    now.forward(timedelta(seconds=601 - now().timestamp() % 600))
+    async with running_worker(settings, now):
+        await until_it_has_run(sql, JobName.WRITE_JOINT_ENTRY, 1)
+        await sql("UPDATE joint_entry SET told_at = now() - interval '1 hour', addresses = 179, tries = 712")
+        await asyncio.sleep(0.2)
+        assert mail.subjects == []
+        now.forward(5 * MINUTE)
+        async with asyncio.timeout(PATIENCE):
+            await mail.took_one.wait()
+    assert mail.subjects == ["Very many addresses tried to sign in"]
+    assert "179 of them, with 712 tries" in mail.received[0].get_content()
+
+
+@pytest.mark.usefixtures("quick")
+async def test_at_four_at_night_it_deletes_everything_that_is_old_enough(
+    settings: WorkerSettings, now: WorkerClock, sql: Sql
+) -> None:
+    job = JobName.DELETE_OLD_ROWS
+    tomorrow = (now() + timedelta(days=1)).astimezone(settings.owner_timezone)
+    now.forward(tomorrow.replace(hour=12, minute=0) - now())
+    async with running_worker(settings, now):
+        await until_it_has_run(sql, job, 1)
+        # 3:55 at the owner's home, and then 4:05
+        now.forward(timedelta(hours=15, minutes=55))
+        await asyncio.sleep(0.2)
+        assert await ended_runs(sql, job) == 1
+        now.forward(10 * MINUTE)
+        await until_it_has_run(sql, job, 2)
+
+        # More than the database takes in one step. And the PC sleeps over the next two nights
+        await sql(
+            "INSERT INTO logged_ip (ip, seen_at)"
+            " SELECT number, now() - interval '3 days' FROM generate_series(1, 25000) AS number"
+        )
+        now.forward(timedelta(days=2))
+        await until_it_has_run(sql, job, 3)
+        assert await sql("SELECT count(*) FROM logged_ip") == [(0,)]
+        await asyncio.sleep(0.2)
+        assert await ended_runs(sql, job) == 3
 
 
 # The mail server has a bad day
@@ -146,6 +216,11 @@ async def failures(sql: Sql) -> tuple[int, int]:
     found = await sql("SELECT failures FROM timed_job WHERE name = 'deliver_alerts'")
     ((entries,),) = await sql("SELECT count(*) FROM audit_event WHERE kind = 'job_failed'")
     return (found[0][0] if found else 0), entries
+
+
+async def is_told(sql: Sql) -> bool:
+    """The owner has an entry about it. This one stays, also when everything works again."""
+    return (await failures(sql))[1] == 1
 
 
 @pytest.mark.usefixtures("quick")
@@ -192,21 +267,27 @@ async def test_one_email_that_is_always_refused_makes_one_entry_too(
     app: FastAPI, settings: WorkerSettings, mail: FakeMailServer, now: WorkerClock, sql: Sql
 ) -> None:
     mail.does_with["Test alert"] = Does.REFUSES_IT
+
+    async def the_other_ones_are_out() -> bool:
+        """Written down too. Before that, a clock that jumps would send them a second time."""
+        return await sql(
+            """
+            SELECT count(*) FROM alert_delivery JOIN audit_event ON seq = audit_seq
+            WHERE kind = 'signed_in' AND delivered_at IS NULL
+            """
+        ) == [(0,)]
+
+    async def tried_often() -> bool:
+        return (await failures(sql))[0] >= 4
+
     async with running_worker(settings, now):
         await happens(app, Kind.TEST_ALERT)
-        for number in range(1, 5):
-
-            async def sent(number: int = number) -> bool:
-                return mail.subjects.count("New sign-in") == number
-
+        for _ in range(4):
             await happens(app, Kind.SIGNED_IN)
-            await until(sent)
+            await until(the_other_ones_are_out)
             now.forward(15 * MINUTE)
-
-        async def tried_often() -> bool:
-            return (await failures(sql))[0] >= 4
-
         await until(tried_often)
+    assert mail.subjects.count("New sign-in") == 4
     assert (await failures(sql))[1] == 1
     # This clock jumps while an email is on its way. So one can come twice, but always with the same number
     about_it = {email["Message-ID"] for email in mail.received if email["Subject"] == "A job did not work"}
@@ -214,6 +295,43 @@ async def test_one_email_that_is_always_refused_makes_one_entry_too(
 
 
 # Our own code has a bad day
+
+
+class BreaksTwice:
+    """A bug that hits the first two looks. It needs no email for that, so it hits at once."""
+
+    def __init__(self) -> None:
+        self._looks = 0
+        self.third_look_is_done = asyncio.Event()
+
+    async def __call__(self, parts: SendingParts) -> Sent:
+        self._looks += 1
+        if self._looks <= 2:
+            raise ValueError("holiday.jpg")
+        sent = await deliver_alerts(parts)
+        self.third_look_is_done.set()
+        return sent
+
+
+@pytest.mark.usefixtures("quick")
+async def test_a_good_look_that_overtakes_hides_no_failure(
+    settings: WorkerSettings,
+    now: WorkerClock,
+    sql: Sql,
+    migrator: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No look waits for the older ones. Two have failed here, and the third one is done before they can
+    write that down."""
+    monkeypatch.setattr(the_postman, "deliver_alerts", bug := BreaksTwice())
+    await sql("INSERT INTO timed_job (name) VALUES ('deliver_alerts')")
+    async with migrator.connect() as somebody_else:
+        await somebody_else.execute(text("SELECT FROM timed_job FOR UPDATE"))
+        async with running_worker(settings, now):
+            async with asyncio.timeout(PATIENCE):
+                await bug.third_look_is_done.wait()
+            await somebody_else.rollback()
+            await until(partial(is_told, sql))
 
 
 @pytest.mark.usefixtures("quick")
@@ -227,23 +345,16 @@ async def test_a_bug_in_the_sending_gets_a_code_and_the_worker_goes_on(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """It hits as soon as the worker looks. So no email was tried, and it counts anyway."""
-    runs = 0
-
-    async def breaks_twice(parts: SendingParts) -> Sent:
-        nonlocal runs
-        runs += 1
-        if runs <= 2:
-            raise ValueError("holiday.jpg")
-        return await deliver_alerts(parts)
-
-    monkeypatch.setattr(the_postman, "deliver_alerts", breaks_twice)
-    async with running_worker(settings, now), asyncio.timeout(10):
+    monkeypatch.setattr(the_postman, "deliver_alerts", BreaksTwice())
+    async with running_worker(settings, now), asyncio.timeout(PATIENCE):
         await mail.took_one.wait()
     # Twice in a row is an alert, like for every other job. The email about it is the first that works again
     assert mail.subjects == ["A job did not work"]
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    (bug,) = [line for line in lines if line["event"] == "deliver_alerts_failed"]
-    assert bug["kind"] == "ValueError" and bug["ref"].startswith("E-")
+    # Mostly it is one line. A good look that overtakes the second bug makes it two, with the same code
+    bugs = [line for line in lines if line["event"] == "deliver_alerts_failed"]
+    ((kind, ref),) = {(bug["kind"], bug["ref"]) for bug in bugs}
+    assert kind == "ValueError" and ref.startswith("E-")
     assert "holiday" not in json.dumps(lines)
 
 
@@ -268,9 +379,6 @@ async def test_a_bug_with_one_email_counts_each_time_that_this_email_is_tried(
     async def is_noted() -> bool:
         return await failures(sql) == (1, 0)
 
-    async def is_told() -> bool:
-        return (await failures(sql))[1] == 1
-
     monkeypatch.setattr(the_postman, "deliver_alerts", breaks_after_a_try)
     async with running_worker(settings, now):
         await happens(app, Kind.TEST_ALERT)
@@ -278,7 +386,7 @@ async def test_a_bug_with_one_email_counts_each_time_that_this_email_is_tried(
         await asyncio.sleep(0.2)
         assert await is_noted()
         now.forward(MINUTE)
-        await until(is_told)
+        await until(partial(is_told, sql))
 
 
 @pytest.mark.usefixtures("quick")
@@ -330,7 +438,7 @@ async def test_when_one_part_ends_the_whole_worker_ends_with_an_error(
     """Otherwise it looks healthy, and nobody hears that a part of it is missing."""
     monkeypatch.setattr(owner, part, lambda *_: dies())
     with pytest.raises(ExceptionGroup):
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(PATIENCE):
             await run_worker(settings, now)
 
 
@@ -412,7 +520,7 @@ sys.exit(main(Path(sys.argv[1])))
         async def has_a_sign_of_life() -> bool:
             return (self.folder / "enclave-worker-alive").exists()
 
-        await until(has_a_sign_of_life)
+        await until(has_a_sign_of_life, PATIENCE)
 
 
 @pytest.fixture
@@ -422,7 +530,7 @@ def program(tmp_path: Path, settings: WorkerSettings) -> Program:
 
 async def output_of(process: asyncio.subprocess.Process) -> str:
     """Everything that it said until its end."""
-    async with asyncio.timeout(10):
+    async with asyncio.timeout(PATIENCE):
         return (await process.communicate())[0].decode()
 
 

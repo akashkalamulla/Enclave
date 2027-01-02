@@ -18,6 +18,8 @@ TELL_AFTER = 2
 class JobName(StrEnum):
     DELIVER_ALERTS = auto()
     LOOK_FOR_LEFT_JOBS = auto()
+    WRITE_JOINT_ENTRY = auto()
+    DELETE_OLD_ROWS = auto()
 
 
 class TimedJob(Base):
@@ -60,4 +62,4 @@ async def note_failure(session: AsyncSession, job: TimedJob, in_a_row: int) -> N
     already_told = job.failures >= TELL_AFTER
     job.failures = max(job.failures, in_a_row)
     if in_a_row >= TELL_AFTER and not already_told:
-        await record_event(session, Kind.JOB_FAILED, Actor.SYSTEM, job=JobName(job.name))
+        await record_event(session, Kind.JOB_FAILED, Actor.SYSTEM, None, job=JobName(job.name))

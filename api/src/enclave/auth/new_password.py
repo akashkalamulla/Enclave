@@ -25,7 +25,7 @@ class NewPasswordBody(Input):
     new_password: NewPassword
 
 
-@router.put("/security/password", responses=may_answer(400, 401, 403, 422, 503))
+@router.put("/security/password", responses=may_answer(400, 401, 403, 413, 422, 503))
 async def set_new_password(
     body: NewPasswordBody,
     visitor: ChoosingPassword,
@@ -37,21 +37,22 @@ async def set_new_password(
     owner = await read_owner(parts.sessions)
     if owner is None:
         raise SignedOut
-    if await parts.passwords.fits(body.new_password, owner.password_hash):
-        raise Denied(400, "same_password")
-    new_hash = await parts.passwords.hash(body.new_password)
+    with parts.passwords.take_place() as place:
+        if await place.fits(body.new_password, owner.password_hash):
+            raise Denied(400, "same_password")
+        new_hash = await place.hash(body.new_password)
 
     # When two browsers do this at the same moment, the second one finds the alarm ended and its session too
     changed = await session.scalar(
         update(Owner)
         .where(Owner.must_change_password, Owner.password_hash == owner.password_hash)
-        .values(password_hash=new_hash, must_change_password=false(), wrong_codes=0)
+        .values(password_hash=new_hash, must_change_password=false(), wrong_codes=0, wrong_code_times=[])
         .returning(Owner.id)
     )
     await check_still_signed_in(session, visitor)
     if changed is None:
         raise SignedOut
     await end_all_sessions(session)
-    await start_session(session, response, visitor.method)
-    await record_event(session, Kind.PASSWORD_CHANGED, Actor.OWNER)
+    await start_session(session, response, visitor.method, visitor.ip)
+    await record_event(session, Kind.PASSWORD_CHANGED, Actor.OWNER, visitor.ip)
     return SignedInBody(next="done")

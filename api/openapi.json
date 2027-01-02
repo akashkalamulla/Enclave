@@ -84,8 +84,28 @@
               }
             }
           },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -202,6 +222,16 @@
               }
             }
           },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Content",
             "content": {
@@ -218,6 +248,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/tries": {
+      "get": {
+        "summary": "Tries Left",
+        "description": "What the sign-in page shows before the first try, and after a reload.",
+        "operationId": "tries_left_api_v1_auth_tries_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriesLeft"
                 }
               }
             }
@@ -261,8 +310,28 @@
               }
             }
           },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -320,8 +389,28 @@
               }
             }
           },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "Locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -399,6 +488,16 @@
               }
             }
           },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Content",
             "content": {
@@ -411,6 +510,45 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/security": {
+      "get": {
+        "summary": "Read Security",
+        "description": "The recovery codes that are left, and the rules for wrong sign-ins.",
+        "operationId": "read_security_api_v1_security_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -604,6 +742,23 @@
               ],
               "title": "Since"
             }
+          },
+          {
+            "name": "ip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ip"
+            }
           }
         ],
         "responses": {
@@ -720,6 +875,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
             "content": {
               "application/json": {
                 "schema": {
@@ -1071,6 +1236,28 @@
               }
             ],
             "title": "Fields"
+          },
+          "tries_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tries Left"
+          },
+          "lock_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lock Seconds"
           }
         },
         "type": "object",
@@ -1326,6 +1513,33 @@
         ],
         "title": "RulesBody"
       },
+      "SecurityBody": {
+        "properties": {
+          "recovery_codes_left": {
+            "type": "integer",
+            "title": "Recovery Codes Left"
+          },
+          "tries_until_lock": {
+            "type": "integer",
+            "title": "Tries Until Lock"
+          },
+          "lock_seconds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Lock Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recovery_codes_left",
+          "tries_until_lock",
+          "lock_seconds"
+        ],
+        "title": "SecurityBody",
+        "description": "Only what really holds today. So nothing about countries or Tor: nobody checks them yet (D39).\n\n`lock_seconds`: how long the first lock of an address lasts, the second one in a row, and the third."
+      },
       "Seen": {
         "properties": {
           "up_to": {
@@ -1362,6 +1576,17 @@
             "format": "date-time",
             "title": "Last Active At"
           },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
           "this_one": {
             "type": "boolean",
             "title": "This One"
@@ -1373,6 +1598,7 @@
           "method",
           "created_at",
           "last_active_at",
+          "ip",
           "this_one"
         ],
         "title": "SessionBody"
@@ -1432,6 +1658,25 @@
         ],
         "title": "Switch",
         "description": "The switches under \"Alert me when\" on the page Security. Each one is a row in `alert_rule`."
+      },
+      "TriesLeft": {
+        "properties": {
+          "tries_left": {
+            "type": "integer",
+            "title": "Tries Left"
+          },
+          "lock_seconds": {
+            "type": "integer",
+            "title": "Lock Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tries_left",
+          "lock_seconds"
+        ],
+        "title": "TriesLeft",
+        "description": "What the page may show. It depends only on the address, never on what was wrong.\n\n`lock_seconds` is how long the next lock lasts. Without a try left: how long this one still lasts."
       },
       "UnseenBody": {
         "properties": {

@@ -32,6 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from enclave.alert_tables import Alert, AlertChannel, AlertDelivery, AlertRule, Switch, Tell
 from enclave.chain import Entry, Link, next_entry
 from enclave.db import Base
+from enclave.ip import counted_ip
 from enclave.news import News, keep
 from enclave.owner import Owner
 
@@ -82,6 +83,13 @@ class Kind(StrEnum):
     RECOVERY_CODE_USED = "recovery_code_used", Group.SIGN_INS, Result.ALLOWED, Tell.ALWAYS
     SIGN_IN_REFUSED = "sign_in_refused", Group.SIGN_INS, Result.FAILED, Switch.SIGN_IN_FAILED
     TRIPWIRE_FIRED = "tripwire_fired", Group.SIGN_INS, Result.BLOCKED, Tell.ALWAYS
+    # Too many wrong codes with the right password. Now codes from the app are refused, also the right ones
+    APP_CODES_CLOSED = "app_codes_closed", Group.SIGN_INS, Result.BLOCKED, Tell.ALWAYS
+    ADDRESS_LOCKED = "address_locked", Group.SIGN_INS, Result.BLOCKED, Switch.SIGN_IN_FAILED
+    # It has tried again, although it is locked
+    ADDRESS_BLOCKED = "address_blocked", Group.SIGN_INS, Result.BLOCKED, Switch.SIGN_IN_FAILED
+    # One entry for all addresses that have no place of their own in the log
+    MANY_ADDRESSES = "many_addresses", Group.SIGN_INS, Result.FAILED, Switch.SIGN_IN_FAILED
     SIGNED_OUT = "signed_out", Group.SIGN_INS, Result.OK, Tell.NEVER
     TEST_ALERT = "test_alert", Group.KEYS_SETTINGS, Result.OK, Tell.ALWAYS
     JOB_FAILED = "job_failed", Group.KEYS_SETTINGS, Result.FAILED, Tell.ALWAYS
@@ -106,9 +114,11 @@ class AuditEvent(Base):
     kind: Mapped[str]
     actor: Mapped[str]
     result: Mapped[str]
-    # Empty until feature 8 and feature 6. They belong to the hash already now
+    # Empty until feature 8. It belongs to the hash already now
     device: Mapped[str | None]
+    # Where the request came from. Empty: nobody asked for it, or the entry is from before feature 6
     ip: Mapped[str | None]
+    # Empty until somebody checks the country (D39)
     country: Mapped[str | None]
     details: Mapped[dict[str, Any]] = mapped_column(JSONB)
     prev_hash: Mapped[bytes]
@@ -133,14 +143,24 @@ class AuditHead(Base):
 
 
 async def record_event(
-    session: AsyncSession, kind: Kind, actor: Actor, **details: StrEnum | int | bool | UUID
+    session: AsyncSession,
+    kind: Kind,
+    actor: Actor,
+    ip: str | None,
+    *,
+    only_if: bool = True,
+    **details: StrEnum | int | bool | UUID,
 ) -> None:
     """Write one entry, and its alert. They are saved together with what the request did, or not at all.
 
     Call it last: until the request is saved, everybody else who wants to write an entry waits. And a request
     that then asks for another row could wait for somebody who waits for this one.
-    A plain text is refused, because it could be a file name, an email address or a password.
+    `ip` is where the request came from, in the form of `enclave.ip`. None: nobody asked for it.
+    Without `only_if` it writes nothing, but with the same commands. So the time tells nobody about it.
+    Any other plain text is refused, because it could be a file name, an email address or a password.
     """
+    if ip is not None and counted_ip(ip) != ip:
+        raise TypeError("Only an address in the form that counts may get into the audit log: ip")
     for name, value in {"actor": actor, **details}.items():
         _refuse_private(name, value)
     plain = {name: str(value) if isinstance(value, UUID) else value for name, value in details.items()}
@@ -162,20 +182,25 @@ async def record_event(
         kind=kind,
         actor=actor,
         result=kind.result,
+        ip=ip,
         details=before.details,
     )
-    is_alert = (await session.execute(_add(entry, kind.alert))).scalar_one()
-    await session.execute(update(AuditHead).values(seq=entry.seq, hash=entry.hash))
-    keep(session, News(entry.seq, kind, is_alert))
+    is_alert = (await session.execute(_add(entry, kind.alert, only_if=only_if))).scalar_one()
+    await session.execute(update(AuditHead).where(literal(only_if)).values(seq=entry.seq, hash=entry.hash))
+    if only_if:
+        keep(session, News(entry.seq, kind, is_alert))
 
 
-def _add(entry: Entry, alert: Switch | Tell) -> Select[bool]:
+def _add(entry: Entry, alert: Switch | Tell, *, only_if: bool) -> Select[bool]:
     """Add the entry, its alert, and one delivery for each channel that is on. The answer: is it an alert?
 
     One command, and for every kind the same words: only the values are different. So the time it takes
     tells nobody that the tripwire has just fired.
     """
-    added = insert(AuditEvent).values(asdict(entry)).returning(AuditEvent.seq).cte("added")
+    columns = AuditEvent.__table__.c
+    values = {name: literal(value, columns[name].type) for name, value in asdict(entry).items()}
+    row = select(*values.values()).where(literal(only_if))
+    added = insert(AuditEvent).from_select(list(values), row).returning(AuditEvent.seq).cte("added")
     # Until the setup is finished, everybody can type an address there, and nobody may get an email
     setup_is_finished = exists().where(Owner.setup_finished_at.is_not(None))
     # No switch has the name "always" or "never", so for these two nothing is found

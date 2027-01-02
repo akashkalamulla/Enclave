@@ -329,3 +329,43 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
   - Who can read the owner's mailbox learns from an email that a password was right. So the mailbox needs a second step of its own when signing in.
   - Until feature 7, an email address that is written right but is the wrong one can't be changed, like `ana` instead of `anna`.
 - **This replaces** "after commit, it enqueues `deliver_alert`" in `04-backend.md` §7, and "high priority alerts are retried until delivered" in `02-security-model.md` §9: now every alert is.
+
+## D39 · Lockouts: who is counted, what strangers may leave behind, and a limit for the whole account
+
+- **Context:** the spec had one line about lockouts: 5 tries, then 15 minutes, 1 hour, 24 hours. It did not say whose address counts behind Docker and Tailscale, when a count is 0 again, what happens when somebody uses very many addresses, or who stops a thief who has the right password. D37 promised one entry for each blocked address "in a period of time", without saying how long that is. And today the country and Tor checks would only lock the owner's own devices out.
+- **Decision (owner, 2027-01-01 and 2027-01-02):**
+  1. **5 tries for each address, then a lock of 15 minutes, 1 hour, 24 hours.** A try is counted **before** the slow calculation, and a complete sign-in takes it back. Otherwise 50 tries at the same moment all get through, because none of them is counted yet. The count is 0 again after a complete sign-in from this address, or after 24 hours without a wrong try. A lock is only for signing in: who is signed in goes on working, and can sign out.
+  2. **The page hears two numbers:** how many tries are left, and how long the lock lasts. They depend only on the address, never on what was wrong, also when the tripwire fires. A lock answers `423` with the time.
+  3. **A limit for the whole account.** After 10 wrong codes with the right password in 24 hours, from all addresses together, codes from the app are refused, also the right ones, until the first of the ten is 24 hours old. So a thief has a chance of about 1 in 33,000 a day. A recovery code still works, and a new password sets the count back to 0. The page gives only the general "no". The alert says all of it, has no switch and never waits.
+  4. **What a stranger leaves in the log has an end.** Each new lock makes one entry. While an address is blocked, for whatever reason, its requests make at most one more in 24 hours. At most **20 addresses in 24 hours** get entries of their own. From the next one on there is **one joint entry**: at once, and then at most one an hour, with the number of addresses and of tries. This holds for wrong tries too, not only for blocked ones. `login_attempt` counts every request.
+  5. **This is the one exception to rule 4 of `00-README.md`:** tries from addresses without a place in the log are counted in the same transaction, and the log gets one joint entry for them. Everything else keeps its entry in the same transaction.
+  6. **No flood hides a try with the right password.** It keeps its own entry, and its email follows D38, until the limit of point 3 is reached. Emails about locks are collected like wrong sign-ins, with 15 minutes of their own: the first one at once, then at most one every 15 minutes.
+  7. **An email about a try with the right password while codes from the app are refused** says exactly that: the password was right, until when codes are refused, and that a recovery code works. It can be the owner with a right code.
+  8. **An email says from which address it came, with brackets:** `203[.]0[.]113[.]7`. So no mail program makes a link out of it.
+  9. **All these counts stand in PostgreSQL, not in Redis.** Signing in works without Redis (D38). With the counts in Redis there would be no limit while it is off, or nobody could get in.
+  10. **The country and Tor checks come later,** together with a switch "private or public". They must be there before anybody else can reach Enclave, and before the first share link goes to another person (`07-build-plan.md`). Until then there is no MaxMind account and no job `refresh_blocklists`, the column `country` stays empty, and no page says "Only Sri Lanka allowed" or "Tor exits blocked". A switch that does nothing would be a false promise.
+  11. **The server's role still may not delete anything.** A function in the database, `delete_old_rows()`, deletes only what is old enough: `login_attempt` after 90 days, sessions 90 days after their `expires_at`, and the counts of an address after 2 days. It never looks at `revoked_at`, because the server may change that one: a taken-over server could set it back and delete the sessions of today. One call takes at most 10,000 rows of each kind. So the nightly job calls it again, each call saved by itself, until nothing old is left. Otherwise a flood could fill the tables faster than one call a night.
+  12. **The owner's midnight is always a border between two rows of `login_attempt`.** Otherwise the chart per day (feature 17) could never separate 23:50 and 00:10 again. So one row counts a quarter of an hour: every time zone of today differs from world time by whole quarters.
+  13. `PUT /security` and the ban list need a fresh passkey check, so they wait for feature 7.
+- **Who is asking:**
+  - Only Caddy may tell the server the address of a visitor, and Vite while building. Caddy believes only what stands directly in front of it: the PC itself and Docker's gateway, where Tailscale Serve comes in. The server reads `X-Forwarded-For` from the right side, and the first address that is not ours is the visitor. So each device counts by itself, and nobody can make up an address.
+  - An IPv4 address counts by itself. From IPv6 the whole network (`/64`) counts as one, because one visitor owns all of it. Only in the network of Tailscale (`fd7a:115c:a1e0::/48`) each address counts by itself.
+  - `127.0.0.1` means the PC where Enclave runs.
+- **Smaller rules, also with the owner's yes:**
+  - The fifth wrong try itself hears "locked", not "0 tries left". After a lock of 24 hours it begins again at 15 minutes, so one address has about 15 tries a day. A request while the address is locked makes no lock longer.
+  - A start of the setup counts like a wrong try, and the finished setup sets the count back. `503 busy` and `422` never cost a try.
+  - A wrong recovery code and a used code count toward the ten too, as they do for the tripwire.
+  - While codes from the app are refused, they are not looked at, so a right one is not used up. A refused code still counts for the address and for the tripwire. So the brake of D38 works then too. But it does not make the time longer.
+  - The sign-in that only opens "choose a new password" counts as a complete one.
+  - One try makes one entry, also when several things happen at once. The first of these counts: tripwire, limit for the account, lock, wrong try. The others stand in its details.
+  - A locked address that tries again makes an email too, collected with the locks.
+  - An address keeps its place in the log until its last own entry is 24 hours old. A try with the right password needs no place.
+  - The longest request is 64 KB, for every route, also when it does not say its size. The chunks of an upload get a larger limit of their own in feature 12.
+  - One request has one place in the line of the passwords, for all its calculations and until it is decided. At most 4 tries are counted at the same moment, and they are decided one after the other. All others wait in the memory of the server, without a connection to the database. So a flood leaves connections for who is signed in, wherever it comes from.
+- **The known limits:**
+  - A program on the PC itself can name any address. It gets around the limit for one address, but never around the limit for the whole account.
+  - Devices behind the same IPv4 address count as one, for example in a mobile network. A device in Tailscale has two addresses, so it has twice five tries.
+  - A thief with the right password can keep the codes from the app refused, by trying again each time. A recovery code and a new password end that.
+  - Very many addresses can still fill the line of the passwords. Then the owner hears `503 busy` for a while too.
+  - After a wrong try, somebody else behind the same address can see that it happened (`GET /auth/tries`), but nothing more.
+- **This replaces** "Redis also serves lockouts" in D3, "feature 6 fills IP and country" in D37 (now only the IP), the 403 for every block and the 8 MiB for a request in the older files, and the two parts "Accepted for a short time: until feature 6" in D36 and D37. It gives the "period of time" in D37 a length: 24 hours.

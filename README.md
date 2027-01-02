@@ -2,7 +2,7 @@
 
 A private vault for your files, stored on your own cloud accounts. Only your browser can read them.
 
-**Now:** feature 1 of 18 is finished, and the backend of features 2 to 5. Next comes the backend of the other features, then their screens: [`docs/plans/backend.md`](docs/plans/backend.md). The whole spec is in [`docs/spec/`](docs/spec/00-README.md). Enclave is not ready for real files yet.
+**Now:** feature 1 of 18 is finished, and the backend of features 2 to 6. Next comes the backend of the other features, then their screens: [`docs/plans/backend.md`](docs/plans/backend.md). The whole spec is in [`docs/spec/`](docs/spec/00-README.md). Enclave is not ready for real files yet.
 
 ## First start
 
@@ -39,7 +39,7 @@ Only this PC can reach these addresses.
 | `docker compose ps` | Shows what runs |
 | `docker compose logs -f api` | Shows what a part says, here the server. `worker` is the part that sends the emails |
 | `docker compose exec postgres psql -U enclave` | Opens the database |
-| `docker compose exec api python tests/try_it.py 5` | Tries feature 5, and says every step in plain words. Without a number it shows what there is |
+| `docker compose exec api python tests/try_it.py 6` | Tries feature 6, and says every step in plain words. Without a number it shows what there is |
 | `docker compose down` | Stops everything. The data stays |
 | `docker compose down -v` | Stops everything and deletes the **test data** of the building copy, nothing else |
 
@@ -123,6 +123,7 @@ uv sync --project api --frozen
 | You see | Do this |
 | --- | --- |
 | `failed to connect to the docker API` | Start Docker Desktop and wait until it is ready |
+| `423` and `locked` when you sign in | Five tries from your address were wrong. Wait as long as it says, or take another device. In the building copy, this ends every lock at once: `docker compose exec postgres psql -U enclave -c "DELETE FROM ip_lockout"` |
 | `port is already allocated` or `ports are not available` | Copy `.env.example` to `.env`, change that number, start again |
 | `secret file ... does not exist` | `docker compose down`, then step 1 of "First start", then start again |
 | `container enclave-dev-api-1 is unhealthy`, or the same with `worker` | `docker compose logs api` or `docker compose logs worker` says why, in the last line. If a secret file is missing: `docker compose down`, then step 1 of "First start", then start again |

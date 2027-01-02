@@ -8,7 +8,9 @@ import httpx2
 from fastapi import FastAPI
 from pydantic import SecretStr
 
+from enclave.auth.passwords import Passwords, Place
 from enclave.config import ServerSettings
+from enclave.errors import Busy
 from enclave.events import Actor, Kind, record_event
 
 EMAIL = "anna@example.com"
@@ -54,7 +56,20 @@ async def until(question: Callable[[], Awaitable[object]], seconds: float = 10) 
 async def happens(app: FastAPI, kind: Kind) -> None:
     """Write an entry in the log, without the steps that lead to it in real life."""
     async with app.state.sessions.begin() as session:
-        await record_event(session, kind, Actor.OWNER)
+        await record_event(session, kind, Actor.OWNER, None)
+
+
+def free_places(passwords: Passwords) -> int:
+    """In the line of the passwords. It takes all that are free, and gives them back."""
+    taken: list[Place] = []
+    try:
+        while True:
+            taken.append(passwords.take_place())
+    except Busy:
+        return len(taken)
+    finally:
+        for place in taken:
+            place.leave()
 
 
 def _client(app: FastAPI) -> httpx2.AsyncClient:

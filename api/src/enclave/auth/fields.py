@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
+from enclave.ip import counted_ip
 from enclave.mail_address import is_one_address
 
 
@@ -44,6 +45,17 @@ TypedEmail = Annotated[str, StringConstraints(max_length=254), Field(repr=False)
 TypedPassword = Annotated[SecretStr, Field(max_length=200), AfterValidator(_whole_letters)]
 
 NewPassword = Annotated[SecretStr, Field(min_length=12, max_length=200), AfterValidator(_whole_letters)]
+
+
+def _form_that_counts(text: str) -> str:
+    counted = counted_ip(text)
+    if counted is None:
+        raise ValueError("no IP address")
+    return counted
+
+
+# It becomes the form in which it stands in the log. So each address of a network finds the whole network
+TypedIp = Annotated[str, StringConstraints(max_length=50), AfterValidator(_form_that_counts)]
 
 # [0-9] and not \d: that one also takes the digits of other alphabets
 AppCode = Annotated[

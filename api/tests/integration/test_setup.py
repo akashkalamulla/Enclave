@@ -124,13 +124,16 @@ async def test_back_and_again_makes_a_new_key_and_the_old_one_is_worth_nothing(
 async def test_starting_again_replaces_the_unfinished_owner(app: FastAPI, clock: Clock, sql: Sql) -> None:
     first = await started(app)
     old_phone = await scanned(first, clock)
+    await sql("UPDATE owner SET wrong_codes = 1, wrong_code_times = ARRAY[now()]")
     second = await started(app, BEN)
     for path in ("/security/totp", "/auth/logout"):
         answer = await first.post(path)
         assert (answer.status_code, answer.json()) == SIGNED_OUT
     assert await confirm(first, old_phone.code()) == SIGNED_OUT
     assert await confirm(second, old_phone.code()) == WRONG
-    assert await sql("SELECT email, totp_secret_enc FROM owner") == [("ben@example.com", None)]
+    assert await sql("SELECT email, totp_secret_enc, wrong_codes, wrong_code_times FROM owner") == [
+        ("ben@example.com", None, 0, [])
+    ]
     assert (await confirm(second, (await scanned(second, clock)).code()))[0] == 200
 
 

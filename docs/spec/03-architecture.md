@@ -23,8 +23,8 @@ flowchart TB
     CADDY["Caddy<br/>HTTPS, security headers, static SPA, reverse proxy"]
     API["FastAPI api (Uvicorn)<br/>auth, vault, files, shares, security, audit, ws"]
     WORKER["Taskiq worker<br/>distribute, move, repair, integrity, purge, refresh, alerts"]
-    PG[("PostgreSQL<br/>metadata, wrapped keys, audit log")]
-    REDIS[("Redis<br/>job queue, rate limits, lockouts, pub/sub")]
+    PG[("PostgreSQL<br/>metadata, wrapped keys, lockouts, audit log")]
+    REDIS[("Redis<br/>job queue, rate limits, pub/sub")]
     SPOOL[["Upload spool<br/>(capped disk, ciphertext only)"]]
     CADDY --> API
     API --> PG
@@ -72,9 +72,9 @@ flowchart TB
 | **Service Worker** | Browser | Answers `/stream/{fileId}` and download URLs by fetching and decrypting segments; receives Web Push; caches the app shell | Caches API responses or decrypted data |
 | **Caddy** | Server (prod only) | TLS (automatic certificates), HSTS, CSP and other headers, serves the static SPA, proxies `/api` | — |
 | **FastAPI api** | Server | Auth and sessions, vault key storage, folders and files metadata, upload intake, segment streaming (rebuilds from pieces), shares, security settings, audit, WebSocket events | Sees plaintext; stores credentials unencrypted |
-| **Taskiq worker** | Server | Background jobs: distribute segments to clouds, moves and repairs, integrity check, bin purge, token refresh, quota sync, share expiry, blocklist refresh, audit signing, alert delivery. Its clock starts the timed jobs, and the database decides which one is due | Runs inside a request; gets the server key before it needs it |
+| **Taskiq worker** | Server | Background jobs: distribute segments to clouds, moves and repairs, integrity check, bin purge, token refresh, quota sync, share expiry, audit signing, alert delivery, the joint entry of the log, deleting old rows. Its clock starts the timed jobs, and the database decides which one is due | Runs inside a request; gets the server key before it needs it |
 | **PostgreSQL** | Server | All structured state and the audit log | Holds plaintext names or contents |
-| **Redis** | Server | Taskiq broker, lockout and rate-limit counters, device-approval channels, pub/sub for WebSocket fan-out. It has a password | Holds the only copy of something that matters: which alerts wait and when a timed job last ran stands in PostgreSQL (D38). AOF on |
+| **Redis** | Server | Taskiq broker, rate limits of routes that sign nobody in, device-approval channels, pub/sub for WebSocket fan-out. It has a password | Holds the only copy of something that matters: which alerts wait, when a timed job last ran and how often an address tried stands in PostgreSQL (D38, D39). AOF on |
 | **Upload spool** | Server disk (capped) | Holds encrypted chunks until their pieces are uploaded and verified; 5 GB at most | Holds plaintext; is used by moves |
 | **Storage adapters** | Inside api and worker | One interface over Google Drive, MEGA account and MEGA S4 | Leak which provider to the rest of the code |
 | **Phone app (PWA)** | Owner's phone | Approves new devices, receives alerts, lock and sign out everywhere, browse and play | — |
@@ -93,9 +93,9 @@ sequenceDiagram
   participant W as Worker
   participant P as Owner's phone
   B->>A: POST /auth/password {email, password, code}
-  A->>R: gate checks (ban, lockout counters)
-  A->>A: GeoLite2 country + Tor/VPN check
-  A->>D: verify Argon2id hash + TOTP (unused window). Wrong: note the try, count it, answer 401
+  A->>D: count this try. Is the address locked? Then 423 with the time that is left
+  A->>A: Argon2id hash + code of the app, without a connection to the database
+  A->>D: decide. Wrong: leave its trace, 401 with the tries that are left. Right: tries and locks are 0 again
   A->>D: audit_event "password+code ok" (same tx)
   A-->>B: 202 {next: "device_approval"}
   B->>A: POST /auth/device/request
@@ -332,11 +332,13 @@ Only Caddy is exposed. The api, worker, postgres and redis services sit on an in
 - **Base path** `/api/v1`. JSON everywhere except chunk uploads (binary body) and segment streaming (binary, `Range`).
 - **Auth** by cookie session + CSRF header (`X-CSRF-Token`, proposed name). Public routes are explicitly marked.
 - **Errors:**
-  - `401` → not signed in.
+  - `401` → not signed in. After a wrong try it is `{"code": "wrong_sign_in"}` with `tries_left` and `lock_seconds` (D39).
   - `403` with `{"code": "step_up_required"}` → passkey step-up, then retry once.
-  - `403` generic → blocked by gate checks.
-  - `423` → locked out, with time left.
-  - `429` → too many tries.
+  - `403` generic → blocked for another reason: a ban (feature 7), later the country or Tor.
+  - `423` with `{"code": "locked"}` → this address is locked, with the time left in `lock_seconds` and `Retry-After` (D39).
+  - `429` → too many of something else, like test alerts.
+  - `413` with `{"code": "too_large"}` → the request is longer than 64 KB (D39).
+  - `503` with `{"code": "busy"}` → try again after `Retry-After`. This never costs a try.
   - `409` → conflict (e.g. a folder move into itself). For storage, `{"code": "no_place"}`, `"no_room"` or `"pool_too_small"`, with the numbers for the window: the GB or the accounts that are missing.
   - `422` → validation failure.
 - **Live events** go over one WebSocket per signed-in browser, fanned out through Redis pub/sub. It only sends, and it holds no names: an id or a number, and the page asks the API for the rest. It is no click, so it keeps no session alive (D38):

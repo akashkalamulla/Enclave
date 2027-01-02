@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from enum import StrEnum
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import database
@@ -35,6 +35,8 @@ NOTHING = Sent(delivered=0, failed=0)
 WRONG_PASSWORD = "Wrong sign-in"
 RIGHT_PASSWORD = "Your right password, with a wrong code"
 TRIPWIRE = "Somebody has your password"
+LOCKED = "An address was locked"
+CODES_REFUSED = "Codes from your app are refused"
 
 
 @dataclass
@@ -45,13 +47,17 @@ class World:
     server: FakeMailServer
     clock: WorkerClock
 
-    async def happens(self, kind: Kind, **details: StrEnum | int) -> None:
+    async def happens(self, kind: Kind, *, ip: str | None = None, **details: Any) -> None:
         async with self.parts.sessions.begin() as session:
-            await record_event(session, kind, Actor.UNKNOWN, **details)
+            await record_event(session, kind, Actor.UNKNOWN, ip, **details)
 
     async def tries(self, reason: Mistake) -> None:
         """Somebody tries to sign in."""
         await self.happens(Kind.SIGN_IN_REFUSED, method=AuthMethod.APP_CODE, reason=reason)
+
+    async def fifth_try(self, reason: Mistake) -> None:
+        """And this one locks the address."""
+        await self.happens(Kind.ADDRESS_LOCKED, method=AuthMethod.APP_CODE, reason=reason, locked_minutes=15)
 
     async def run(self) -> Sent:
         return await deliver_alerts(self.parts)
@@ -173,6 +179,23 @@ async def test_the_first_try_with_the_right_password_does_not_wait(world: World)
     assert world.server.subjects == [WRONG_PASSWORD, RIGHT_PASSWORD, "4 wrong sign-ins", RIGHT_PASSWORD]
 
 
+async def test_locks_share_15_minutes_and_hold_nobody_else_back(world: World) -> None:
+    await world.fifth_try(Mistake.WRONG_PASSWORD)
+    assert await world.run() == Sent(delivered=1, failed=0)
+    await world.fifth_try(Mistake.WRONG_PASSWORD)
+    await world.fifth_try(Mistake.WRONG_EMAIL)
+    await world.happens(Kind.ADDRESS_BLOCKED, method=AuthMethod.APP_CODE)
+    await world.tries(Mistake.WRONG_PASSWORD)
+    # With the right password, a lock does not wait for the other locks
+    await world.fifth_try(Mistake.WRONG_CODE)
+    assert await world.run() == Sent(delivered=2, failed=0)
+    world.clock.forward(14 * MINUTE)
+    assert await world.run() == NOTHING
+    world.clock.forward(MINUTE)
+    assert await world.run() == Sent(delivered=1, failed=0)
+    assert world.server.subjects == [LOCKED, WRONG_PASSWORD, RIGHT_PASSWORD, "Addresses were locked 2 times"]
+
+
 async def test_the_tripwire_overtakes_a_slow_email(world: World) -> None:
     world.server.does_with[WRONG_PASSWORD] = Does.HOLDS_IT
     await world.tries(Mistake.WRONG_PASSWORD)
@@ -211,13 +234,23 @@ async def test_the_15_minutes_also_count_after_the_clock_was_set_back(world: Wor
 async def test_too_many_wrong_passwords_hide_nothing_that_matters_more(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(sending, "MOST_WAITING", 3)
+    monkeypatch.setattr(sending, "MOST_WAITING", 6)
     for _ in range(5):
         await world.tries(Mistake.WRONG_PASSWORD)
+        await world.happens(Kind.ADDRESS_BLOCKED, method=AuthMethod.APP_CODE)
     await world.tries(Mistake.WRONG_CODE)
+    await world.happens(Kind.APP_CODES_CLOSED, method=AuthMethod.APP_CODE, reason=Mistake.WRONG_CODE)
+    await world.happens(Kind.PASSWORD_CHANGED)
     await world.happens(Kind.TRIPWIRE_FIRED)
-    assert await world.run() == Sent(delivered=3, failed=0)
-    assert world.server.subjects == [TRIPWIRE, WRONG_PASSWORD, RIGHT_PASSWORD]
+    assert await world.run() == Sent(delivered=6, failed=0)
+    assert world.server.subjects == [
+        TRIPWIRE,
+        "Codes from your app were refused",
+        WRONG_PASSWORD,
+        "A locked address tried again",
+        RIGHT_PASSWORD,
+        "Your password was changed",
+    ]
 
 
 # A bad day
@@ -271,7 +304,7 @@ async def test_a_run_and_a_sign_in_do_not_wait_for_each_other(world: World) -> N
     await world.happens(Kind.TEST_ALERT)
     async with world.parts.sessions.begin() as sign_in, asyncio.timeout(5):
         # It has written everything, but it is not saved yet
-        await record_event(sign_in, Kind.SIGNED_IN, Actor.OWNER)
+        await record_event(sign_in, Kind.SIGNED_IN, Actor.OWNER, None)
         assert await world.run() == Sent(delivered=1, failed=0)
 
 
@@ -395,6 +428,36 @@ async def test_a_new_password_before_the_newest_try_does_not_count(world: World)
     about_both, _ = world.server.received
     assert "2 times" in about_both.get_content()
     assert "changed after that" not in about_both.get_content()
+
+
+async def test_it_says_until_when_codes_from_the_app_are_refused(world: World, sql: Sql) -> None:
+    first = world.clock() - timedelta(hours=1)
+    await sql(
+        "UPDATE owner SET wrong_code_times = array_fill(CAST(:first AS timestamptz), ARRAY[10])", first=first
+    )
+    await world.happens(Kind.APP_CODES_CLOSED, method=AuthMethod.APP_CODE, reason=Mistake.WRONG_CODE)
+    await world.run()
+    end = (first + timedelta(days=1)).astimezone(ZoneInfo("Asia/Colombo"))
+    in_time = world.server.received.pop()
+    assert in_time["Subject"] == CODES_REFUSED
+    assert f"{end:%A}, {end.day} {end:%B %Y, %H:%M:%S} (Asia/Colombo)" in in_time.get_content()
+
+    # The mail server was off for a day
+    await world.happens(Kind.APP_CODES_CLOSED, method=AuthMethod.APP_CODE, reason=Mistake.WRONG_CODE)
+    world.clock.forward(timedelta(hours=23))
+    await world.run()
+    late = world.server.received.pop()
+    assert late["Subject"] == "Codes from your app were refused"
+    assert "Now they work again." in late.get_content()
+
+
+async def test_it_says_from_where(world: World) -> None:
+    await world.happens(Kind.SIGNED_IN, ip="203.0.113.7")
+    await world.happens(Kind.JOB_FAILED, job=JobName.LOOK_FOR_LEFT_JOBS)
+    await world.run()
+    from_outside, from_nowhere = world.server.received
+    assert "From: 203[.]0[.]113[.]7" in from_outside.get_content()
+    assert "From:" not in from_nowhere.get_content()
 
 
 @pytest.mark.parametrize(

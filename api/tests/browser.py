@@ -5,8 +5,10 @@ localhost. So the cookie of the server stays as strict as it is, and this browse
 """
 
 import json
+import ssl
 from collections.abc import Mapping
 from http.cookies import Morsel, SimpleCookie
+from ipaddress import IPv4Network
 
 import httpx2
 from fastapi import FastAPI
@@ -14,16 +16,29 @@ from fastapi import FastAPI
 SESSION_COOKIE = "__Host-enclave"
 CSRF_COOKIE = "__Host-enclave_csrf"
 
+# A network that is only for measuring. Nobody in the internet has an address in it
+_ADDRESSES = IPv4Network("198.18.0.0/15").hosts()
+
+# Made only once, like in a real browser: it reads a few hundred certificates from the disk
+_CERTIFICATES = ssl.create_default_context()
+# A real browser waits even longer. With very many strangers in the line, an answer can take a while
+_PATIENCE_SECONDS = 30
+
 
 class WeakCookie(AssertionError):
     """A real browser would take it too. But then somebody else could read it or use it."""
 
 
 class Browser:
-    """`server` is the app itself, or the address of one that runs."""
+    """`server` is the app itself, or the address of one that runs. `ip` is where the browser comes from.
+    Without one, it gets an address that no other browser has.
 
-    def __init__(self, server: FastAPI | str) -> None:
+    To the server it looks as if this PC asks for somebody else, as Caddy does.
+    """
+
+    def __init__(self, server: FastAPI | str, ip: str | None = None) -> None:
         self._server = server
+        self.ip = ip or str(next(_ADDRESSES))
         self.cookies: dict[str, str] = {}
 
     async def get(self, path: str) -> httpx2.Response:
@@ -39,7 +54,7 @@ class Browser:
         self, method: str, path: str, body: object = None, headers: Mapping[str, str] | None = None
     ) -> httpx2.Response:
         """Like the page: it reads the second cookie and sends it as a header. `headers` can change that."""
-        own = {"Cookie": self.cookie_header()}
+        own = {"Cookie": self.cookie_header(), "X-Forwarded-For": self.ip}
         if CSRF_COOKIE in self.cookies:
             own["X-CSRF-Token"] = self.cookies[CSRF_COOKIE]
         content = None
@@ -60,13 +75,13 @@ class Browser:
 
     def copy(self) -> Browser:
         """A thief with the same cookies, or the same browser a moment ago."""
-        other = Browser(self._server)
+        other = Browser(self._server, self.ip)
         other.cookies = dict(self.cookies)
         return other
 
     def _client(self) -> httpx2.AsyncClient:
         if isinstance(self._server, str):
-            return httpx2.AsyncClient(base_url=self._server)
+            return httpx2.AsyncClient(base_url=self._server, verify=_CERTIFICATES, timeout=_PATIENCE_SECONDS)
         return httpx2.AsyncClient(
             transport=httpx2.ASGITransport(app=self._server), base_url="http://enclave.test"
         )

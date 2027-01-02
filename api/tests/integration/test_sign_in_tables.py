@@ -1,15 +1,17 @@
 """What the database itself refuses, whatever the code of the server does."""
 
-from datetime import timedelta
+from contextlib import nullcontext
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from enclave.auth.attempts import LoginAttempt
 from enclave.auth.recovery import RecoveryCode
 from enclave.auth.sessions import OwnerSession
+from enclave.auth.traces import LoginAttempt
+from enclave.owner import Owner
 
 
 def a_session(fingerprint: bytes = b"f" * 32) -> OwnerSession:
@@ -59,19 +61,24 @@ async def test_the_server_can_not_change_a_recovery_code_into_another_one(server
         await server.execute(update(RecoveryCode).values(code_hash="$argon2id$known-to-a-thief"))
 
 
-async def test_the_server_can_only_add_an_attempt(server: AsyncSession) -> None:
-    await server.execute(
-        insert(LoginAttempt).values(method="password_totp", result="refused", reason="wrong_code")
-    )
-    for command in (select(LoginAttempt.id), delete(LoginAttempt), update(LoginAttempt).values(reason=None)):
-        with pytest.raises(DBAPIError, match="permission denied"):
-            async with server.begin_nested():
-                await server.execute(command)
-
-
-@pytest.mark.parametrize("table", [OwnerSession, RecoveryCode])
-async def test_the_server_can_not_delete_a_trace(
-    table: type[OwnerSession] | type[RecoveryCode], server: AsyncSession
+@pytest.mark.parametrize(
+    "changed", [{"starts_at": func.now()}, {"ip": None}, {"result": "signed_in"}, {"reason": None}]
+)
+async def test_the_server_can_not_change_an_attempt_into_another_one(
+    changed: dict[str, object], server: AsyncSession
 ) -> None:
     with pytest.raises(DBAPIError, match="permission denied"):
-        await server.execute(delete(table))
+        await server.execute(update(LoginAttempt).values(changed))
+
+
+async def test_more_than_ten_wrong_codes_are_refused(server: AsyncSession) -> None:
+    """Only ten count. So a list that grows for ever is a bug."""
+    owner = Owner(email="anna@example.com", password_hash="$argon2id$x")
+    server.add(owner)
+    await server.flush()
+    for count, refused in ((10, False), (11, True)):
+        owner.wrong_code_times = [datetime(2027, 1, 5, tzinfo=UTC)] * count
+        with (
+            pytest.raises(IntegrityError, match="owner_wrong_code_times_check") if refused else nullcontext()
+        ):
+            await server.flush()

@@ -30,7 +30,7 @@ Each box is one branch from the newest `dev`, with its own plan and its own test
   Done when the owner changes one row by hand in `psql`, and the check names exactly this row.
 - [x] **5 · Worker and alerts** · `backend/05-worker-and-alerts`
   Done when a failed sign-in puts an email into the test mailbox and sends a live message over the WebSocket.
-- [ ] **6 · Lockouts** · `backend/06-lockouts`
+- [x] **6 · Lockouts** · `backend/06-lockouts`
   Done when five wrong passwords lock the sign-in for this address and send an alert.
 - [ ] **7 · Passkeys** · `backend/07-passkeys`
   Done when a passkey of the test browser signs in, and a changed security setting asks for a fresh one.
@@ -72,6 +72,8 @@ Each box is one branch from the newest `dev`, with its own plan and its own test
   Done when a second test browser opens a share without signing in, and no log shows its key.
 
 **Gate 3, without pages,** is a part of feature 16: a shared link opens in a second test browser, and a restore from the bin works.
+
+**Before the first link goes to another person,** or anybody else can reach Enclave: the country and Tor checks (D39, "Before anybody else can reach Enclave" in [`07-build-plan.md`](../spec/07-build-plan.md)).
 
 ### Phase 4 · Hardening
 

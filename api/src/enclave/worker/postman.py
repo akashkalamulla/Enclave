@@ -34,10 +34,12 @@ class Postman:
             sent = await deliver_alerts(self._parts)
         except Exception:
             self._broken_looks += 1
+            # Taken before this look has to wait. A good one can overtake it, and sets the count back to 0
+            in_a_row = self._broken_looks
             async with self._note() as (session, job):
                 # A bug with one email breaks only the looks that try it, and the ones in between are
                 # fine. So the tries of this email count too
-                await note_failure(session, job, max(self._broken_looks, await most_tries(session)))
+                await note_failure(session, job, max(in_a_row, await most_tries(session)))
             raise
         self._broken_looks = 0
         if not sent.failed and not sent.delivered:

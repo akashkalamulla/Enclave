@@ -17,8 +17,8 @@ _log = structlog.get_logger()
 
 _CODES = {404: "not_found", 405: "method_not_allowed"}
 
-# It catches every bug, so it is part of every traceback and never the place of the bug
-_CATCHER = "enclave.middleware"
+# They stand around every request, so they are part of every traceback and never the place of the bug
+_LAYERS = ("enclave.middleware", "enclave.body_limit")
 
 
 class Refused(Exception):
@@ -29,10 +29,19 @@ class Refused(Exception):
     undoes everything that the request wrote.
     """
 
-    def __init__(self, status: int, code: str) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        headers: dict[str, str] | None = None,
+        *,
+        tries_left: int | None = None,
+        lock_seconds: int | None = None,
+    ) -> None:
         super().__init__(code)
         self.status = status
-        self.code = code
+        self.body = ErrorBody(code=code, tries_left=tries_left, lock_seconds=lock_seconds)
+        self.headers = headers or {}
 
 
 class Denied(HTTPException):
@@ -61,6 +70,10 @@ class ErrorBody(BaseModel):
     code: str
     ref: str | None = None
     fields: list[FieldError] | None = None
+    # After a wrong sign-in: how many tries this address still has, and how long the next lock lasts.
+    # Without one left: how long it is still locked
+    tries_left: int | None = None
+    lock_seconds: int | None = None
 
 
 def may_answer(*statuses: int) -> dict[int | str, dict[str, Any]]:
@@ -89,7 +102,7 @@ def _spot(exc: BaseException) -> tuple[str, int | None]:
     ]
     if not spots:
         return "unknown", None
-    own = [spot for spot in spots if spot[0].startswith("enclave.") and spot[0] != _CATCHER]
+    own = [spot for spot in spots if spot[0].startswith("enclave.") and spot[0] not in _LAYERS]
     module, function, line = (own or spots)[-1]
     return f"{module}:{function}", line
 
@@ -130,7 +143,9 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Refused)
     async def refused(request: Request, exc: Refused) -> JSONResponse:
-        return error_answer(exc.status, ErrorBody(code=exc.code))
+        answer = error_answer(exc.status, exc.body)
+        answer.headers.update(exc.headers)
+        return answer
 
     @app.exception_handler(RequestValidationError)
     async def wrong_input(request: Request, exc: RequestValidationError) -> JSONResponse:

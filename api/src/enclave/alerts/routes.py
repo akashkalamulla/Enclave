@@ -47,7 +47,7 @@ class Seen(Input):
     up_to: int = Field(ge=0, lt=2**63)
 
 
-@router.put("/alerts/seen", status_code=204, responses=may_answer(401, 403, 422))
+@router.put("/alerts/seen", status_code=204, responses=may_answer(401, 403, 413, 422))
 async def note_seen(seen: Seen, visitor: SignedIn, session: DbSession) -> None:
     """The owner has seen all alerts up to this number, on every device. It never goes back."""
     # Not past the newest entry. Otherwise somebody could hide the alerts that are still to come
@@ -125,7 +125,7 @@ async def send_test(visitor: SignedIn, session: DbSession) -> None:
     wait = await _wait_for_next_test(session)
     if wait:
         raise Denied(429, "too_many_tests", {"Retry-After": str(ceil(wait.total_seconds()))})
-    await record_event(session, Kind.TEST_ALERT, Actor.OWNER)
+    await record_event(session, Kind.TEST_ALERT, Actor.OWNER, visitor.ip)
 
 
 async def _wait_for_next_test(session: AsyncSession) -> timedelta:

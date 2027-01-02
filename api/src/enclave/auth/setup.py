@@ -4,6 +4,7 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel
 from sqlalchemy import false, func, insert, null, text, update
 from sqlalchemy.dialects.postgresql import insert as insert_or_replace
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from enclave.auth import recovery, totp
 from enclave.auth.fields import AppCode, Email, Input, NewPassword
@@ -17,9 +18,12 @@ from enclave.auth.sessions import (
     end_all_sessions,
     start_session,
 )
+from enclave.auth.traces import leave_trace
+from enclave.auth.tries import counted_try, forget_tries, standing_of
 from enclave.db import DbSession
 from enclave.errors import Denied, may_answer
 from enclave.events import Actor, Kind, record_event
+from enclave.ip import VisitorIp
 from enclave.owner import Owner, read_owner
 
 router = APIRouter()
@@ -57,19 +61,40 @@ async def setup_state(parts: ServerParts) -> SetupState:
     return SetupState(open=await _is_open(parts))
 
 
-@router.post("/setup", status_code=201, responses=may_answer(409, 422, 503))
-async def start_setup(body: NewOwner, parts: ServerParts, session: DbSession, response: Response) -> None:
+@router.post("/setup", status_code=201, responses=may_answer(409, 413, 422, 423, 503))
+async def start_setup(
+    body: NewOwner, ip: VisitorIp, parts: ServerParts, session: DbSession, response: Response
+) -> None:
     """Make the owner. Started again before the first code, it replaces the unfinished one."""
-    # Only to save the slow calculation. The command below is the one that decides
+    # Only to save the slow calculation. `_save_unfinished_owner` is the one that decides
     if not await _is_open(parts):
         raise Denied(409, "setup_closed")
+    # Nobody has shown yet that they are the owner. So it counts like a wrong try, until the setup is finished
+    async with counted_try(parts, ip, AuthMethod.SETUP) as counted:
+        password_hash = await counted.place.hash(body.password)
+        async with parts.turns.to_decide():
+            await _save_unfinished_owner(session, body.email, password_hash)
+            await end_all_sessions(session)
+            await start_session(session, response, AuthMethod.SETUP, ip)
+            standing, _ = await standing_of(session, ip)
+            await leave_trace(
+                session,
+                ip,
+                Kind.SETUP_STARTED,
+                method=AuthMethod.SETUP,
+                locked_minutes=counted.lock_minutes(standing),
+            )
+
+
+async def _save_unfinished_owner(session: AsyncSession, email: str, password_hash: str) -> None:
     fresh = {
-        "email": body.email,
-        "password_hash": await parts.passwords.hash(body.password),
+        "email": email,
+        "password_hash": password_hash,
         "must_change_password": false(),
         "totp_secret_enc": null(),
         "totp_last_step": null(),
         "wrong_codes": 0,
+        "wrong_code_times": [],
     }
     made = await session.scalar(
         insert_or_replace(Owner)
@@ -84,10 +109,6 @@ async def start_setup(body: NewOwner, parts: ServerParts, session: DbSession, re
     )
     if made is None:
         raise Denied(409, "setup_closed")
-    await end_all_sessions(session)
-    await start_session(session, response, AuthMethod.SETUP)
-    # Nobody has shown yet that they are the owner
-    await record_event(session, Kind.SETUP_STARTED, Actor.UNKNOWN)
 
 
 @router.post("/security/totp", responses=may_answer(401, 403))
@@ -106,7 +127,7 @@ async def new_app(visitor: SettingUp, parts: ServerParts, session: DbSession) ->
     return NewApp(address=totp.setup_address(key, email), key=key)
 
 
-@router.post("/security/totp/confirm", responses=may_answer(400, 401, 403, 422, 503))
+@router.post("/security/totp/confirm", responses=may_answer(400, 401, 403, 413, 422, 503))
 async def confirm_app(
     body: FirstCode, visitor: SettingUp, parts: ServerParts, session: DbSession, response: Response
 ) -> RecoveryCodes:
@@ -119,7 +140,8 @@ async def confirm_app(
     step = totp.accepted_step(key, body.code, parts.clock(), last_step=None)
     if step is None:
         raise Denied(400, "wrong_code")
-    codes = await recovery.new_set(parts.passwords)
+    with parts.passwords.take_place() as place:
+        codes = await recovery.new_set(place)
 
     # It counts only for the key that was just checked. In the meantime, somebody may have asked for a new one
     finished = await session.scalar(
@@ -133,8 +155,9 @@ async def confirm_app(
         raise Denied(400, "wrong_code")
     await session.execute(insert(RecoveryCode), [{"code_hash": hashed} for hashed in codes.values()])
     await end_all_sessions(session)
-    await start_session(session, response, AuthMethod.APP_CODE)
-    await record_event(session, Kind.AUTHENTICATOR_ADDED, Actor.OWNER)
+    await start_session(session, response, AuthMethod.APP_CODE, visitor.ip)
+    await forget_tries(session, visitor.ip)
+    await record_event(session, Kind.AUTHENTICATOR_ADDED, Actor.OWNER, visitor.ip)
     return RecoveryCodes(recovery_codes=list(codes))
 
 

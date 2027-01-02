@@ -21,17 +21,24 @@ ALWAYS = {
     "password_changed",
     "recovery_code_used",
     "tripwire_fired",
+    "app_codes_closed",
     "test_alert",
     "job_failed",
 }
-SWITCH = {"signed_in": "sign_in", "sign_in_refused": "sign_in_failed"}
+SWITCH = {
+    "signed_in": "sign_in",
+    "sign_in_refused": "sign_in_failed",
+    "address_locked": "sign_in_failed",
+    "address_blocked": "sign_in_failed",
+    "many_addresses": "sign_in_failed",
+}
 
 
 async def save(app: FastAPI, *kinds: Kind) -> None:
     """Each one in its own request."""
     for kind in kinds:
         async with app.state.sessions.begin() as session:
-            await record_event(session, kind, Actor.OWNER)
+            await record_event(session, kind, Actor.OWNER, None)
 
 
 async def alerts(sql: Sql) -> list[tuple[int, str | None]]:
@@ -62,12 +69,12 @@ async def test_which_entry_is_an_alert(kind: Kind, on: bool, app: FastAPI, sql: 
 
 
 @pytest.mark.usefixtures("phone")
-@pytest.mark.parametrize("kind", SWITCH)
-async def test_each_switch_is_only_for_its_own_kind(kind: str, app: FastAPI, sql: Sql) -> None:
-    await sql("UPDATE alert_rule SET enabled = (name = :switch)", switch=SWITCH[kind])
-    await save(app, Kind.SIGNED_IN, Kind.SIGN_IN_REFUSED)
-    told = await sql("SELECT kind FROM alert JOIN audit_event ON seq = audit_seq")
-    assert told == [(kind,)]
+@pytest.mark.parametrize("switch", sorted(set(SWITCH.values())))
+async def test_each_switch_is_only_for_its_own_kinds(switch: str, app: FastAPI, sql: Sql) -> None:
+    await sql("UPDATE alert_rule SET enabled = (name = :switch)", switch=switch)
+    await save(app, *(kind for kind in Kind if kind in SWITCH))
+    told = await sql("SELECT kind FROM alert JOIN audit_event ON seq = audit_seq ORDER BY seq")
+    assert told == [(kind,) for kind in Kind if SWITCH.get(kind) == switch]
 
 
 @pytest.mark.usefixtures("phone")
@@ -116,7 +123,7 @@ async def test_the_first_alert_says_that_the_setup_is_finished(app: FastAPI, clo
 @pytest.mark.usefixtures("phone")
 async def test_what_is_undone_leaves_no_alert(app: FastAPI, sql: Sql) -> None:
     async with app.state.sessions() as session:
-        await record_event(session, Kind.TRIPWIRE_FIRED, Actor.UNKNOWN)
+        await record_event(session, Kind.TRIPWIRE_FIRED, Actor.UNKNOWN, None)
         await session.rollback()
     assert await alerts(sql) == []
 

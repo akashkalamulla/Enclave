@@ -124,6 +124,11 @@ class Problems(unittest.TestCase):
         [problem] = problems(config)
         self.assertIn("8090", problem)
 
+    def test_nobody_reaches_the_server_past_caddy(self) -> None:
+        port = {"host_ip": "127.0.0.1", "target": 8000, "published": "8000"}
+        for project in ("enclave-dev", "enclave-check"):
+            self.assertIn("api: it has an open port", self.only_problem({"ports": [port]}, "api", project))
+
     def test_docker_must_start_a_dead_worker_again(self) -> None:
         for change in ({"restart": "no"}, {"restart": "always"}, {"restart": None}):
             self.assertIn("worker: it needs restart: on-failure", self.only_problem(change, "worker"))
