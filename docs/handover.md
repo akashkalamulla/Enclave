@@ -36,22 +36,8 @@ For everybody who plans or builds a feature.
 
 These are not in `spec/11-open-questions.md`.
 
-- **6, a limit for the whole account** (decided by the owner on 2027-01-01). Until it is built, somebody with the email and the password can guess codes for hours, also after the tripwire, and a lucky guess could set a new password.
-  - After too many wrong codes, codes **from the app** are refused for a while, **from every address**. A limit for one address is not enough, because a thief can use many.
-  - A recovery code still works in that time, and later a passkey too, because nobody can guess those. So a thief can't guess for hours, and can't lock the owner out either.
-  - For the builder: the answer stays the same general "no". A special answer would tell the thief that the password is right.
-  - **It must be in production before anything other than the owner's PC can reach Enclave, and before Enclave holds real files.**
-- **6, the whole request has no longest size yet.** Each typed text has one, but the server first reads the whole request into its memory. So one huge request can fill it, also without a sign-in. It needs a limit for every route (413), and the routes for the pieces of a file (feature 12) a larger one of their own. **It must be there at the same time as the limit for the whole account.**
-- **6:** anybody can fill the waiting line for passwords (2 at work, 20 in line). Then the owner gets `503 busy` too. The limit for one address must come before the calculation.
-- **6, the audit log** (decided by the owner on 2027-01-01, D37). Entries stay forever, so a stranger must not be able to make the log longer without end.
-  - **Blocked requests get one entry for each address in a period of time,** not one for each request. This counts for every reason: a lockout, a ban, the country, Tor or a VPN. The alert comes with that entry.
-  - Every single try stays in `login_attempt`, where old rows can be deleted. The chart of blocked attempts and "5 tries" count there.
-  - The period is 24 hours, and very many addresses share one joint entry (D39).
-  - Feature 6 also fills the column `ip`, and adds the search of `GET /audit` by address.
-- **6, alerts** (D38): a lockout and a block use the switch `sign_in_failed`. Their kinds need a text in `api/src/enclave/alerts/letters.py`, a test fails without one. The IP then belongs into the texts.
-- **6:** nobody deletes old rows of `login_attempt` and `session` yet. "8 of 10 left" on the Security page needs a field in `GET /security`.
 - **7:** these wait for step-up: a new or removed authenticator, 10 new recovery codes, a normal change of the password. Until then, who loses the phone has only the recovery codes, and who closes the page before the codes are saved has none. Removing the authenticator must never open `POST /setup` again: that is why `setup_finished_at` is a column of its own. And a passkey of an unfinished owner must go away when the setup starts again.
-- **7, from feature 6** (D39): `PUT /security`, `ip_ban` and its routes, and the switches of the strict login rules. A ban blocks like a lock for `leave_trace`: at most one entry in 24 hours. And a wrong passkey counts as a try, through `counted_try`.
+- **7, from feature 6** (D39): `PUT /security`, `ip_ban` and its routes, and the switches of the strict login rules. A ban blocks like a lock for `leave_trace`: at most one entry in 24 hours. And a wrong passkey counts as a try, through `counted_try`. While codes from the app are refused, a right passkey gets in, like a recovery code: nobody can guess it.
 - **7, alerts** (decided by the owner on 2027-01-01, D38):
   - `PUT /alerts/rules` and `PUT /alerts/channels` need step-up. **A change there sends an alert itself, the way it was set before,** also to the old address. So nobody can switch the alarm off quietly.
   - The owner can then correct the email address. Until then, one that is written right but is the wrong one (`ana` instead of `anna`) stays as it is. The new address goes through the same check as in the setup: the type `Email` in `api/src/enclave/auth/fields.py`.
@@ -101,7 +87,7 @@ These are not in `spec/11-open-questions.md`.
 - `httpx2` is the maintained continuation of `httpx`. The spec still says `httpx`.
 - A migration has the same limit of 30 seconds for one SQL command as the server (`api/src/enclave/db.py`). A later migration on a big table may need its own, longer limit.
 - An update of Redis goes only one way. 8.12 reads the data of 8.8, but as soon as 8.12 writes its base file anew, 8.8 no longer starts with it (tried on 2026-12-31). So feature 18 needs a backup before each update, also before a small one.
-- Round 2, the sign-in page (D39): before the first try it asks `GET /auth/tries`. `127.0.0.1` in the log means the PC where Enclave runs. And no page says "Only Sri Lanka allowed" or "Tor exits blocked" before these checks exist: the places are marked in `spec/06-ui-screens.md`.
+- Round 2, the sign-in page (D39): before the first try it asks `GET /auth/tries`. The emails write an address with brackets (`203[.]0[.]113[.]7`), so the search in the log should take it with brackets too: today `GET /audit?ip=` answers 422. `127.0.0.1` in the log means the PC where Enclave runs. And no page says "Only Sri Lanka allowed" or "Tor exits blocked" before these checks exist: the places are marked in `spec/06-ui-screens.md`.
 - Round 2: the robot browser opens the real build at port 8080, but `PUBLIC_ORIGIN` is the port on the PC (8090). So the live line refuses it, until the robot uses the same address.
 - `create_app().openapi()` makes the list of all routes, although the server does not show it (tried).
 - This repository uses git's newer id type, SHA-256 (64 characters). GitHub has it since December 2026, still as a preview. A copy made with a plain `git init` has the old type, and the two can't be mixed: use `git clone`.

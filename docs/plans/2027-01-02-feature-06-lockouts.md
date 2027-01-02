@@ -433,7 +433,7 @@ def next_lock(locks_before: int) -> timedelta:
 
 ### Task 14: Look over everything, and the note
 
-- [ ] **Step 1:** `clean-code` over the whole branch. Repair what it finds.
-- [ ] **Step 2:** Every command under "All checks" in `README.md` ends with 0. `api/openapi.json` is up to date.
-- [ ] **Step 3:** `docs/features/06-lockouts.md` with its part "Skills" and "What is different from the plan", the box in `docs/plans/backend.md`, the line "Now" in `README.md`. Delete the gaps of feature 6 in `handover.md` that are closed. Commit.
+- [x] **Step 1:** `clean-code` over the whole branch. Repair what it finds.
+- [x] **Step 2:** Every command under "All checks" in `README.md` ends with 0. `api/openapi.json` is up to date.
+- [x] **Step 3:** `docs/features/06-lockouts.md` with its part "Skills" and "What is different from the plan", the box in `docs/plans/backend.md`, the line "Now" in `README.md`. Delete the gaps of feature 6 in `handover.md` that are closed. Commit.
 - [ ] **Step 4:** Look through everything that goes out: no secrets, no email addresses, no names of other projects, nothing about the PC. Push, wait for green, merge into `dev`, wait for green again, and write down the owner's test.
