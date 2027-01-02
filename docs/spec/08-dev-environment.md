@@ -86,7 +86,7 @@ docker compose up --build                       # start everything and watch the
 docker compose exec api alembic upgrade head    # apply migrations
 docker compose exec api alembic revision --autogenerate -m "add folders"
 docker compose exec api pytest                  # API tests
-docker compose exec api ruff check . && docker compose exec api mypy src
+docker compose exec api ruff check . && docker compose exec api mypy
 docker compose exec web npm run gen:api         # regenerate the TS client after any API change
 docker compose exec web npm test                # unit + component tests (add -- --watch while working)
 docker compose exec web npm run lint            # ESLint (import rules, no-HTML rules)
