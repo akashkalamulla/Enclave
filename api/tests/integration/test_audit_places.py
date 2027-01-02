@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 ANNA = {"email": EMAIL, "password": PASSWORD}
 NEW = "another test password"
+HERE = "203.0.113.7"
 NOTHING: Mapping[str, str] = {}
 
 
@@ -35,6 +36,10 @@ class World:
     async def before_the_setup(self) -> None:
         await self.sql("DELETE FROM recovery_code")
         await self.sql("DELETE FROM owner")
+
+    def browser(self) -> Browser:
+        """The one that sends the request. Everything before it comes from other addresses."""
+        return Browser(self.app, HERE)
 
     async def wrong_codes(self, count: int) -> None:
         for _ in range(count):
@@ -58,7 +63,7 @@ type Place = Callable[[World], Awaitable[Request]]
 
 async def _start(world: World) -> Request:
     await world.before_the_setup()
-    return lambda: Browser(world.app).post("/setup", ANNA)
+    return lambda: world.browser().post("/setup", ANNA)
 
 
 async def _start_again(world: World) -> Request:
@@ -69,7 +74,7 @@ async def _start_again(world: World) -> Request:
 
 async def _first_code(world: World) -> Request:
     await world.before_the_setup()
-    browser = Browser(world.app)
+    browser = world.browser()
     await browser.post("/setup", ANNA)
     phone = Phone((await browser.post("/security/totp")).json()["key"], world.clock)
     return lambda: browser.post("/security/totp/confirm", {"code": phone.code()})
@@ -79,7 +84,7 @@ def _with_app(changed: Mapping[str, str] = NOTHING, *, wrong_codes: int = 0) -> 
     async def prepare(world: World) -> Request:
         await world.wrong_codes(wrong_codes)
         body = {**ANNA, "code": world.phone.code(), **changed}
-        return lambda: Browser(world.app).post("/auth/password", body)
+        return lambda: world.browser().post("/auth/password", body)
 
     return prepare
 
@@ -88,7 +93,7 @@ def _with_recovery_code(changed: Mapping[str, str] = NOTHING, *, wrong_codes: in
     async def prepare(world: World) -> Request:
         await world.wrong_codes(wrong_codes)
         body = {**ANNA, "recovery_code": world.codes[0], **changed}
-        return lambda: Browser(world.app).post("/auth/recovery-code", body)
+        return lambda: world.browser().post("/auth/recovery-code", body)
 
     return prepare
 
@@ -113,7 +118,7 @@ def _too_early(place: Place) -> Place:
 
 async def _new_password(world: World) -> Request:
     await world.wrong_codes(3)
-    browser = Browser(world.app)
+    browser = world.browser()
     assert await sign_in(browser, world.phone.code()) == NEW_PASSWORD
     return lambda: browser.put("/security/password", {"new_password": NEW})
 
@@ -121,6 +126,8 @@ async def _new_password(world: World) -> Request:
 async def _sign_out(world: World) -> Request:
     browser = Browser(world.app)
     await sign_in(browser, world.phone.code())
+    # On the way, for example from the home to a train. The entry says where the click came from
+    browser.ip = HERE
     return lambda: browser.post("/auth/logout")
 
 
@@ -194,6 +201,7 @@ async def test_each_place_writes_exactly_one_entry(place: str, world: World) -> 
     log = await whole_log(world.sql)
     assert log[:-1] == before
     assert (log[-1].kind, log[-1].actor, log[-1].result, log[-1].details) == words
+    assert log[-1].ip == HERE
 
 
 @pytest.mark.usefixtures("not_all_zeros")

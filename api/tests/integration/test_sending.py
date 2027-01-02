@@ -47,7 +47,7 @@ class World:
 
     async def happens(self, kind: Kind, **details: StrEnum | int) -> None:
         async with self.parts.sessions.begin() as session:
-            await record_event(session, kind, Actor.UNKNOWN, **details)
+            await record_event(session, kind, Actor.UNKNOWN, None, **details)
 
     async def tries(self, reason: Mistake) -> None:
         """Somebody tries to sign in."""
@@ -271,7 +271,7 @@ async def test_a_run_and_a_sign_in_do_not_wait_for_each_other(world: World) -> N
     await world.happens(Kind.TEST_ALERT)
     async with world.parts.sessions.begin() as sign_in, asyncio.timeout(5):
         # It has written everything, but it is not saved yet
-        await record_event(sign_in, Kind.SIGNED_IN, Actor.OWNER)
+        await record_event(sign_in, Kind.SIGNED_IN, Actor.OWNER, None)
         assert await world.run() == Sent(delivered=1, failed=0)
 
 

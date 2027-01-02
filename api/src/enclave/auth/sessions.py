@@ -21,6 +21,7 @@ from enclave.auth.parts import ServerParts
 from enclave.db import Base, DbSession
 from enclave.errors import Denied, may_answer
 from enclave.events import Actor, Kind, record_event
+from enclave.ip import VisitorIp
 from enclave.owner import Owner
 
 # The browser takes a cookie with this beginning only if it is Secure and belongs to exactly this address
@@ -73,12 +74,12 @@ class SignedOut(Denied):
 # Start and end
 
 
-async def start_session(session: AsyncSession, response: Response, method: AuthMethod) -> None:
+async def start_session(session: AsyncSession, response: Response, method: AuthMethod, ip: str) -> None:
     """Sign this browser in. It gets the token, and the database gets only its fingerprint."""
     token = secrets.token_urlsafe(32)
     await session.execute(
         insert(OwnerSession).values(
-            token_hash=_fingerprint(token), auth_method=method, expires_at=func.now() + LONGEST
+            token_hash=_fingerprint(token), auth_method=method, expires_at=func.now() + LONGEST, ip=ip
         )
     )
     _set_cookie(response, SESSION_COOKIE, token)
@@ -139,6 +140,8 @@ class Visitor:
     session_id: UUID
     method: AuthMethod
     stage: Stage
+    # Of this request. A device on its way can have another one than at the sign-in
+    ip: str
 
 
 def _still_open() -> tuple[ColumnElement[bool], ...]:
@@ -149,7 +152,7 @@ def _still_open() -> tuple[ColumnElement[bool], ...]:
     )
 
 
-async def _visitor(connection: HTTPConnection, parts: ServerParts) -> Visitor:
+async def _visitor(connection: HTTPConnection, parts: ServerParts, ip: VisitorIp) -> Visitor:
     token = connection.cookies.get(SESSION_COOKIE)
     if not token:
         raise SignedOut
@@ -184,7 +187,7 @@ async def _visitor(connection: HTTPConnection, parts: ServerParts) -> Visitor:
         stage = Stage.AFTER_TRIPWIRE
     else:
         stage = Stage.READY
-    return Visitor(found.id, AuthMethod(found.auth_method), stage)
+    return Visitor(found.id, AuthMethod(found.auth_method), stage, ip)
 
 
 def _has_csrf_value(connection: HTTPConnection, token: str) -> bool:
@@ -242,6 +245,7 @@ class SessionBody(BaseModel):
     method: AuthMethod
     created_at: datetime
     last_active_at: datetime
+    ip: str | None
     this_one: bool
 
 
@@ -262,6 +266,7 @@ async def list_sessions(visitor: SignedIn, session: DbSession) -> SessionsBody:
                 method=AuthMethod(one.auth_method),
                 created_at=one.created_at,
                 last_active_at=one.last_active_at,
+                ip=one.ip,
                 this_one=one.id == visitor.session_id,
             )
             for one in found
@@ -282,4 +287,4 @@ async def log_out(visitor: AnySession, session: DbSession, response: Response) -
         .returning(OwnerSession.id)
     )
     if ended:
-        await record_event(session, Kind.SIGNED_OUT, Actor.OWNER)
+        await record_event(session, Kind.SIGNED_OUT, Actor.OWNER, visitor.ip)

@@ -135,7 +135,8 @@ async def test_the_list_shows_only_open_sessions_and_which_one_is_this(app: Fast
     await sql("UPDATE session SET created_at = created_at - interval '1 hour' WHERE revoked_at IS NULL")
     found = (await browser.get("/sessions")).json()["sessions"]
     assert [one["this_one"] for one in found] == [True, False]
-    assert found[0].keys() == {"id", "method", "created_at", "last_active_at", "this_one"}
+    assert found[0].keys() == {"id", "method", "created_at", "last_active_at", "ip", "this_one"}
+    assert [one["ip"] for one in found] == [browser.ip, other.ip]
     assert found[0]["method"] == "password_totp"
     assert [one["this_one"] for one in (await other.get("/sessions")).json()["sessions"]] == [False, True]
 
@@ -152,6 +153,7 @@ WHO_MAY = {
     "POST /auth/password": EVERYBODY,
     "POST /auth/recovery-code": EVERYBODY,
     "PUT /security/password": CHOOSING_PASSWORD,
+    "GET /security": SIGNED_IN,
     "GET /sessions": SIGNED_IN,
     "POST /auth/logout": ANY_SESSION,
     "GET /audit": SIGNED_IN,

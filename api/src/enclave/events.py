@@ -32,6 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from enclave.alert_tables import Alert, AlertChannel, AlertDelivery, AlertRule, Switch, Tell
 from enclave.chain import Entry, Link, next_entry
 from enclave.db import Base
+from enclave.ip import counted_ip
 from enclave.news import News, keep
 from enclave.owner import Owner
 
@@ -106,9 +107,11 @@ class AuditEvent(Base):
     kind: Mapped[str]
     actor: Mapped[str]
     result: Mapped[str]
-    # Empty until feature 8 and feature 6. They belong to the hash already now
+    # Empty until feature 8. It belongs to the hash already now
     device: Mapped[str | None]
+    # Where the request came from. Empty: nobody asked for it, or the entry is from before feature 6
     ip: Mapped[str | None]
+    # Empty until somebody checks the country (D39)
     country: Mapped[str | None]
     details: Mapped[dict[str, Any]] = mapped_column(JSONB)
     prev_hash: Mapped[bytes]
@@ -133,14 +136,17 @@ class AuditHead(Base):
 
 
 async def record_event(
-    session: AsyncSession, kind: Kind, actor: Actor, **details: StrEnum | int | bool | UUID
+    session: AsyncSession, kind: Kind, actor: Actor, ip: str | None, **details: StrEnum | int | bool | UUID
 ) -> None:
     """Write one entry, and its alert. They are saved together with what the request did, or not at all.
 
     Call it last: until the request is saved, everybody else who wants to write an entry waits. And a request
     that then asks for another row could wait for somebody who waits for this one.
-    A plain text is refused, because it could be a file name, an email address or a password.
+    `ip` is where the request came from, in the form of `enclave.ip`. None: nobody asked for it.
+    Any other plain text is refused, because it could be a file name, an email address or a password.
     """
+    if ip is not None and counted_ip(ip) != ip:
+        raise TypeError("Only an address in the form that counts may get into the audit log: ip")
     for name, value in {"actor": actor, **details}.items():
         _refuse_private(name, value)
     plain = {name: str(value) if isinstance(value, UUID) else value for name, value in details.items()}
@@ -162,6 +168,7 @@ async def record_event(
         kind=kind,
         actor=actor,
         result=kind.result,
+        ip=ip,
         details=before.details,
     )
     is_alert = (await session.execute(_add(entry, kind.alert))).scalar_one()

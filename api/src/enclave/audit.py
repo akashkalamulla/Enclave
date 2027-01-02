@@ -9,7 +9,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from enclave.alert_tables import AlertDelivery
-from enclave.auth.fields import Input
+from enclave.auth.fields import Input, TypedIp
 from enclave.auth.parts import ServerParts
 from enclave.auth.sessions import SignedIn
 from enclave.chain import START, Entry, first_broken
@@ -113,6 +113,7 @@ class Wanted(Input):
     since: AwareDatetime | None = Field(
         None, ge=datetime(1970, 1, 1, tzinfo=UTC), lt=datetime(9999, 1, 1, tzinfo=UTC)
     )
+    ip: TypedIp | None = None
 
 
 class EntryBody(BaseModel):
@@ -153,6 +154,8 @@ async def read_log(visitor: SignedIn, session: DbSession, wanted: Annotated[Want
         entries = entries.where(AuditEvent.seq < wanted.before)
     if wanted.since:
         entries = entries.where(AuditEvent.at >= wanted.since)
+    if wanted.ip:
+        entries = entries.where(AuditEvent.ip == wanted.ip)
     if wanted.group == "blocked":
         entries = entries.where(AuditEvent.result == Result.BLOCKED)
     elif wanted.group:

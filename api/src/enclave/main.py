@@ -8,7 +8,7 @@ from fastapi import FastAPI
 
 from enclave import audit, health, live
 from enclave.alerts import routes as alerts
-from enclave.auth import new_password, sessions, setup, sign_in
+from enclave.auth import new_password, security, sessions, setup, sign_in
 from enclave.auth.passwords import Passwords
 from enclave.body_limit import BodyLimit
 from enclave.config import ServerSettings, load_server_settings
@@ -53,6 +53,6 @@ def create_app(
     # The last one is the outermost: it also gives its headers to what the first one refuses
     app.add_middleware(BodyLimit)
     app.add_middleware(AnswerMiddleware, version=settings.enclave_version)
-    for part in (health, setup, sign_in, new_password, sessions, audit, alerts, live):
+    for part in (health, setup, sign_in, new_password, security, sessions, audit, alerts, live):
         app.include_router(part.router, prefix="/api/v1")
     return app

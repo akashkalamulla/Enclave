@@ -52,6 +52,6 @@ async def set_new_password(
     if changed is None:
         raise SignedOut
     await end_all_sessions(session)
-    await start_session(session, response, visitor.method)
-    await record_event(session, Kind.PASSWORD_CHANGED, Actor.OWNER)
+    await start_session(session, response, visitor.method, visitor.ip)
+    await record_event(session, Kind.PASSWORD_CHANGED, Actor.OWNER, visitor.ip)
     return SignedInBody(next="done")

@@ -54,7 +54,7 @@ async def until(question: Callable[[], Awaitable[object]], seconds: float = 10) 
 async def happens(app: FastAPI, kind: Kind) -> None:
     """Write an entry in the log, without the steps that lead to it in real life."""
     async with app.state.sessions.begin() as session:
-        await record_event(session, kind, Actor.OWNER)
+        await record_event(session, kind, Actor.OWNER, None)
 
 
 def _client(app: FastAPI) -> httpx2.AsyncClient:

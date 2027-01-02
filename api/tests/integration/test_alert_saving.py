@@ -31,7 +31,7 @@ async def save(app: FastAPI, *kinds: Kind) -> None:
     """Each one in its own request."""
     for kind in kinds:
         async with app.state.sessions.begin() as session:
-            await record_event(session, kind, Actor.OWNER)
+            await record_event(session, kind, Actor.OWNER, None)
 
 
 async def alerts(sql: Sql) -> list[tuple[int, str | None]]:
@@ -116,7 +116,7 @@ async def test_the_first_alert_says_that_the_setup_is_finished(app: FastAPI, clo
 @pytest.mark.usefixtures("phone")
 async def test_what_is_undone_leaves_no_alert(app: FastAPI, sql: Sql) -> None:
     async with app.state.sessions() as session:
-        await record_event(session, Kind.TRIPWIRE_FIRED, Actor.UNKNOWN)
+        await record_event(session, Kind.TRIPWIRE_FIRED, Actor.UNKNOWN, None)
         await session.rollback()
     assert await alerts(sql) == []
 

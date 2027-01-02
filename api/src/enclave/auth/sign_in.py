@@ -94,6 +94,7 @@ async def sign_in_with_app(
         session,
         Kind.SIGNED_IN,
         Actor.OWNER,
+        ip,
         method=code.method,
         only_new_password=next_step == "new_password",
     )
@@ -114,6 +115,7 @@ async def sign_in_with_recovery_code(
         session,
         Kind.RECOVERY_CODE_USED,
         Actor.OWNER,
+        ip,
         codes_left=left,
         only_new_password=next_step == "new_password",
     )
@@ -213,7 +215,7 @@ async def _decide(
     if mistake:
         await _refuse(session, ip, code.method, mistake, tripwire_fires=fires)
     await count_attempt(session, ip, code.method, "signed_in", reason=None)
-    await start_session(session, response, code.method)
+    await start_session(session, response, code.method, ip)
     return "new_password" if must_change else "done"
 
 
@@ -223,5 +225,5 @@ async def _refuse(
     """Say no, and keep why. The third wrong code is not one entry more, it only has another word."""
     await count_attempt(session, ip, method, "refused", mistake)
     kind = Kind.TRIPWIRE_FIRED if tripwire_fires else Kind.SIGN_IN_REFUSED
-    await record_event(session, kind, Actor.UNKNOWN, method=method, reason=mistake)
+    await record_event(session, kind, Actor.UNKNOWN, ip, method=method, reason=mistake)
     raise Refused(401, "wrong_sign_in")

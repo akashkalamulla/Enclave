@@ -20,6 +20,7 @@ from enclave.auth.sessions import (
 from enclave.db import DbSession
 from enclave.errors import Denied, may_answer
 from enclave.events import Actor, Kind, record_event
+from enclave.ip import VisitorIp
 from enclave.owner import Owner, read_owner
 
 router = APIRouter()
@@ -58,7 +59,9 @@ async def setup_state(parts: ServerParts) -> SetupState:
 
 
 @router.post("/setup", status_code=201, responses=may_answer(409, 413, 422, 503))
-async def start_setup(body: NewOwner, parts: ServerParts, session: DbSession, response: Response) -> None:
+async def start_setup(
+    body: NewOwner, ip: VisitorIp, parts: ServerParts, session: DbSession, response: Response
+) -> None:
     """Make the owner. Started again before the first code, it replaces the unfinished one."""
     # Only to save the slow calculation. The command below is the one that decides
     if not await _is_open(parts):
@@ -85,9 +88,9 @@ async def start_setup(body: NewOwner, parts: ServerParts, session: DbSession, re
     if made is None:
         raise Denied(409, "setup_closed")
     await end_all_sessions(session)
-    await start_session(session, response, AuthMethod.SETUP)
+    await start_session(session, response, AuthMethod.SETUP, ip)
     # Nobody has shown yet that they are the owner
-    await record_event(session, Kind.SETUP_STARTED, Actor.UNKNOWN)
+    await record_event(session, Kind.SETUP_STARTED, Actor.UNKNOWN, ip)
 
 
 @router.post("/security/totp", responses=may_answer(401, 403))
@@ -133,8 +136,8 @@ async def confirm_app(
         raise Denied(400, "wrong_code")
     await session.execute(insert(RecoveryCode), [{"code_hash": hashed} for hashed in codes.values()])
     await end_all_sessions(session)
-    await start_session(session, response, AuthMethod.APP_CODE)
-    await record_event(session, Kind.AUTHENTICATOR_ADDED, Actor.OWNER)
+    await start_session(session, response, AuthMethod.APP_CODE, visitor.ip)
+    await record_event(session, Kind.AUTHENTICATOR_ADDED, Actor.OWNER, visitor.ip)
     return RecoveryCodes(recovery_codes=list(codes))
 
 

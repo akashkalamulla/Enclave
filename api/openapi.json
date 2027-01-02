@@ -472,6 +472,45 @@
         }
       }
     },
+    "/api/v1/security": {
+      "get": {
+        "summary": "Read Security",
+        "description": "The recovery codes that are left, and the rules for wrong sign-ins.",
+        "operationId": "read_security_api_v1_security_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions": {
       "get": {
         "summary": "List Sessions",
@@ -653,6 +692,23 @@
                 }
               ],
               "title": "Since"
+            }
+          },
+          {
+            "name": "ip",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ip"
             }
           }
         ],
@@ -1386,6 +1442,33 @@
         ],
         "title": "RulesBody"
       },
+      "SecurityBody": {
+        "properties": {
+          "recovery_codes_left": {
+            "type": "integer",
+            "title": "Recovery Codes Left"
+          },
+          "tries_until_lock": {
+            "type": "integer",
+            "title": "Tries Until Lock"
+          },
+          "lock_seconds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Lock Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recovery_codes_left",
+          "tries_until_lock",
+          "lock_seconds"
+        ],
+        "title": "SecurityBody",
+        "description": "Only what really holds today. So nothing about countries or Tor: nobody checks them yet (D39).\n\n`lock_seconds`: how long the first lock of an address lasts, the second one in a row, and the third."
+      },
       "Seen": {
         "properties": {
           "up_to": {
@@ -1422,6 +1505,17 @@
             "format": "date-time",
             "title": "Last Active At"
           },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
           "this_one": {
             "type": "boolean",
             "title": "This One"
@@ -1433,6 +1527,7 @@
           "method",
           "created_at",
           "last_active_at",
+          "ip",
           "this_one"
         ],
         "title": "SessionBody"

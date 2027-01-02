@@ -335,11 +335,11 @@ def next_lock(locks_before: int) -> timedelta:
 **Consumes:** `VisitorIp`, `counted_ip`
 **Produces:** `record_event(session, kind, actor, ip: str | None, **details)`; `Visitor.ip`; `start_session(session, response, method, ip)`; `GET /security`
 
-- [ ] **Step 1: Tests first.** Every entry that comes from a request has the address of its browser, and the check of the log still says good. An entry of the worker has none. The list of sessions shows two browsers with two addresses.
-- [ ] **Step 2: Tests first, the search.** By an IPv4 address, by any address of an IPv6 network, by the form in the log. Together with a tab and a time. Nonsense is 422, and the answer does not repeat it.
-- [ ] **Step 3: Tests first, `GET /security`.** 10 left, and 9 after a recovery code. Only for `SignedIn`. No word about countries or Tor.
-- [ ] **Step 4:** Write it, save `openapi.json`.
-- [ ] **Step 5:** By hand, in both builds, through the open port of the PC: start the setup with a made-up `X-Forwarded-For`, and look which address the log has. Also without one, and with rubbish. Commit.
+- [x] **Step 1: Tests first.** Every entry that comes from a request has the address of its browser, and the check of the log still says good. An entry of the worker has none. The list of sessions shows two browsers with two addresses.
+- [x] **Step 2: Tests first, the search.** By an IPv4 address, by any address of an IPv6 network, by the form in the log. Together with a tab and a time. Nonsense is 422, and the answer does not repeat it.
+- [x] **Step 3: Tests first, `GET /security`.** 10 left, and 9 after a recovery code. Only for `SignedIn`. No word about countries or Tor.
+- [x] **Step 4:** Write it, save `openapi.json`.
+- [x] **Step 5:** By hand, in both builds, through the open port of the PC: start the setup with a made-up `X-Forwarded-For`, and look which address the log has. Also without one, and with rubbish. Commit.
 
 ### Task 6: The rules
 

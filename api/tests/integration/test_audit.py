@@ -147,7 +147,7 @@ async def test_an_entry_that_arrives_during_the_check_is_no_break(
         async with real() as session:
             yield session
         async with real.begin() as session:
-            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER)
+            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER, None)
 
     assert await check_log(busy) == Checked(9, None)  # type: ignore[arg-type]
     assert len(await whole_log(sql)) > 9
@@ -198,7 +198,7 @@ async def test_page_after_page_shows_every_number_once(
             break
         # Something happens while the owner reads
         async with app.state.sessions.begin() as session:
-            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER)
+            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER, None)
     assert seen == [[9, 8, 7, 6], [5, 4, 3, 2], [1]]
     assert body["total"] == 11
 
@@ -250,6 +250,33 @@ async def test_since_counts_from_exactly_that_moment_in_every_time_zone(
     assert numbers(await page(browser, since=later)) == [9, 8, 7]
 
 
+async def test_the_search_finds_every_entry_of_an_address(app: FastAPI, browser: Browser) -> None:
+    strange, network, phone = "203.0.113.7", "2001:db8:1:2::/64", "fd7a:115c:a1e0::5"
+    async with app.state.sessions.begin() as session:
+        for kind, ip in (
+            (Kind.SIGN_IN_REFUSED, strange),
+            (Kind.SIGN_IN_REFUSED, network),
+            (Kind.TRIPWIRE_FIRED, strange),
+            (Kind.SIGNED_IN, phone),
+            (Kind.JOB_FAILED, None),
+        ):
+            await record_event(session, kind, Actor.UNKNOWN, ip)
+    for typed, found in {
+        # The sign-in of the fixture
+        browser.ip: [1],
+        strange: [4, 2],
+        # As it stands in the log, and as somebody reads it in another program
+        network: [3],
+        "2001:DB8:1:2:3:4:5:6": [3],
+        phone: [5],
+        "198.51.100.1": [],
+    }.items():
+        assert numbers(await page(browser, ip=typed)) == found, typed
+    # Together with a tab and a time
+    assert numbers(await page(browser, ip=strange, group="blocked")) == [4]
+    assert numbers(await page(browser, ip=strange, since="2100-01-01T00:00:00Z")) == []
+
+
 @pytest.mark.parametrize(
     ("name", "typed"),
     [
@@ -263,6 +290,11 @@ async def test_since_counts_from_exactly_that_moment_in_every_time_zone(
         ("since", "0001-01-01T00:00:00+14:00"),
         ("since", "9999-12-31T23:59:59-14:00"),
         ("group", "everything"),
+        ("ip", "passport.pdf"),
+        ("ip", "203.0.113.7:80"),
+        ("ip", "203.0.113.0/24"),
+        ("ip", ""),
+        ("ip", "1" * 51),
         ("groups", "blocked"),
     ],
 )

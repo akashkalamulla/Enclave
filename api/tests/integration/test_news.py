@@ -53,8 +53,8 @@ async def test_news_come_when_everything_is_saved(
     sessions: async_sessionmaker[AsyncSession], heard: list[News]
 ) -> None:
     async with sessions.begin() as session:
-        await record_event(session, Kind.SIGNED_OUT, Actor.OWNER)
-        await record_event(session, Kind.TRIPWIRE_FIRED, Actor.UNKNOWN)
+        await record_event(session, Kind.SIGNED_OUT, Actor.OWNER, None)
+        await record_event(session, Kind.TRIPWIRE_FIRED, Actor.UNKNOWN, None)
         assert heard == []
     assert heard == [SIGNED_OUT, News(2, "tripwire_fired", alert=True)]
 
@@ -65,13 +65,13 @@ async def test_what_was_not_saved_is_no_news(
 ) -> None:
     with pytest.raises(ValueError):
         async with sessions.begin() as session:
-            await record_event(session, Kind.SIGNED_IN, Actor.OWNER)
+            await record_event(session, Kind.SIGNED_IN, Actor.OWNER, None)
             raise ValueError
     with pytest.raises(IntegrityError):
         # Only the saving itself fails
         async with sessions.begin() as session:
             await session.execute(text("INSERT INTO note VALUES ('one'), ('one')"))
-            await record_event(session, Kind.SIGNED_IN, Actor.OWNER)
+            await record_event(session, Kind.SIGNED_IN, Actor.OWNER, None)
     assert heard == []
 
 
@@ -79,9 +79,9 @@ async def test_the_same_session_forgets_what_was_undone(
     sessions: async_sessionmaker[AsyncSession], heard: list[News]
 ) -> None:
     async with sessions() as session:
-        await record_event(session, Kind.SIGNED_IN, Actor.OWNER)
+        await record_event(session, Kind.SIGNED_IN, Actor.OWNER, None)
         await session.rollback()
-        await record_event(session, Kind.SIGNED_OUT, Actor.OWNER)
+        await record_event(session, Kind.SIGNED_OUT, Actor.OWNER, None)
         await session.commit()
         await session.commit()
     assert heard == [SIGNED_OUT]
@@ -92,7 +92,7 @@ async def test_a_savepoint_is_not_the_saving(
 ) -> None:
     async with sessions.begin() as session:
         async with session.begin_nested():
-            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER)
+            await record_event(session, Kind.SIGNED_OUT, Actor.OWNER, None)
         assert heard == []
     assert heard == [SIGNED_OUT]
 
@@ -106,7 +106,7 @@ async def test_they_say_if_it_is_an_alert(
     await sql("UPDATE alert_channel SET enabled = :on", on=way == "the email is on")
     for kind in Kind:
         async with sessions.begin() as session:
-            await record_event(session, kind, Actor.OWNER)
+            await record_event(session, kind, Actor.OWNER, None)
     alerts = {seq for (seq,) in await sql("SELECT audit_seq FROM alert")}
     assert alerts and alerts != {one.seq for one in heard}
     assert heard == [News(seq, kind, alert=seq in alerts) for seq, kind in enumerate(Kind, start=1)]

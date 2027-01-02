@@ -125,7 +125,7 @@ async def send_test(visitor: SignedIn, session: DbSession) -> None:
     wait = await _wait_for_next_test(session)
     if wait:
         raise Denied(429, "too_many_tests", {"Retry-After": str(ceil(wait.total_seconds()))})
-    await record_event(session, Kind.TEST_ALERT, Actor.OWNER)
+    await record_event(session, Kind.TEST_ALERT, Actor.OWNER, visitor.ip)
 
 
 async def _wait_for_next_test(session: AsyncSession) -> timedelta:

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from enclave.auth.sessions import AuthMethod, start_session
 from enclave.db import DbSession
+from enclave.ip import VisitorIp
 
 # The status and the body
 type Answer = tuple[int, dict[str, Any]]
@@ -39,8 +40,8 @@ def a_door_without_a_password(app: FastAPI) -> FastAPI:
     """The same server, with a door that no real one has. Who comes in leaves no entry in the log."""
 
     @app.post("/api/v1/let-me-in")
-    async def let_me_in(session: DbSession, response: Response) -> None:
-        await start_session(session, response, AuthMethod.APP_CODE)
+    async def let_me_in(ip: VisitorIp, session: DbSession, response: Response) -> None:
+        await start_session(session, response, AuthMethod.APP_CODE, ip)
 
     return app
 
