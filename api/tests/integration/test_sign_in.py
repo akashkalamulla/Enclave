@@ -54,6 +54,13 @@ async def test_an_owner_whose_address_the_setup_would_refuse_today_is_not_locked
     assert await sign_in(Browser(app), phone.code(), email="anna@example,com") == DONE
 
 
+def every_word(answer: httpx2.Response) -> tuple[str, str]:
+    """All of it. Only the seconds of a lock may be less than 900: as many as this answer has taken."""
+    left = answer.json()["lock_seconds"]
+    assert 900 - answer.elapsed.total_seconds() <= left <= 900
+    return answer.text.replace(str(left), "900"), str(answer.headers).replace(str(left), "900")
+
+
 @pytest.mark.parametrize("number_five", [False, True])
 async def test_every_no_is_the_same_and_leaves_its_own_trace(
     number_five: bool, app: FastAPI, phone: Phone, sql: Sql
@@ -84,9 +91,7 @@ async def test_every_no_is_the_same_and_leaves_its_own_trace(
     for answer in answers:
         came = (answer.status_code, answer.json())
         assert is_locked(came) if number_five else came == NO
-    assert {(answer.text, str(answer.headers)) for answer in answers} == {
-        (answers[0].text, str(answers[0].headers))
-    }
+    assert {every_word(answer) for answer in answers} == {every_word(answers[0])}
     assert await reasons(sql) == {
         None: 1,
         "used_code": 1,
