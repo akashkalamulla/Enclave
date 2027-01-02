@@ -66,9 +66,11 @@ async def start_setup(
     # Only to save the slow calculation. The command below is the one that decides
     if not await _is_open(parts):
         raise Denied(409, "setup_closed")
+    with parts.passwords.take_place() as place:
+        password_hash = await place.hash(body.password)
     fresh = {
         "email": body.email,
-        "password_hash": await parts.passwords.hash(body.password),
+        "password_hash": password_hash,
         "must_change_password": false(),
         "totp_secret_enc": null(),
         "totp_last_step": null(),
@@ -122,7 +124,8 @@ async def confirm_app(
     step = totp.accepted_step(key, body.code, parts.clock(), last_step=None)
     if step is None:
         raise Denied(400, "wrong_code")
-    codes = await recovery.new_set(parts.passwords)
+    with parts.passwords.take_place() as place:
+        codes = await recovery.new_set(place)
 
     # It counts only for the key that was just checked. In the meantime, somebody may have asked for a new one
     finished = await session.scalar(

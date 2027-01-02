@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable
 
 from pydantic import SecretStr
 
-from enclave.auth.passwords import Passwords
+from enclave.auth.passwords import Passwords, Place
 
 
 class Interrupted(Passwords):
@@ -14,8 +14,15 @@ class Interrupted(Passwords):
         super().__init__()
         self._meanwhile: Callable[[], Awaitable[object]] | None = meanwhile
 
-    async def hash(self, text: SecretStr) -> str:
-        if meanwhile := self._meanwhile:
-            self._meanwhile = None
-            await meanwhile()
-        return await super().hash(text)
+    def take_place(self) -> Place:
+        place = super().take_place()
+        calculate = place.hash
+
+        async def hash(text: SecretStr) -> str:
+            if meanwhile := self._meanwhile:
+                self._meanwhile = None
+                await meanwhile()
+            return await calculate(text)
+
+        place.hash = hash
+        return place

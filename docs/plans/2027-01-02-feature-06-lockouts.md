@@ -372,8 +372,8 @@ def next_lock(locks_before: int) -> timedelta:
 
 **Produces:** `Passwords.take_place() -> Place` (`Busy` when the line is full); `Place` with `hash`, `fits`, `hash_like` and `leave()`, also as `with passwords.take_place() as place:`
 
-- [ ] **Step 1: Tests first.** 22 places, the 23rd is `Busy`. The ten hashes of the recovery codes take one place, not ten, and nobody can push in between them. After an error, and after a browser that goes away, the place is free. Never more than 2 calculations at work.
-- [ ] **Step 2:** Write it. Nothing else changes: all tests of signing in pass as they are. Commit.
+- [x] **Step 1: Tests first.** 22 places, the 23rd is `Busy`. The ten hashes of the recovery codes take one place, not ten, and nobody can push in between them. After an error, and after a browser that goes away, the place is free. Never more than 2 calculations at work.
+- [x] **Step 2:** Write it. Nothing else changes: all tests of signing in pass as they are. Commit.
 
 ### Task 9: Counting before the calculation
 

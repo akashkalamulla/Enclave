@@ -37,9 +37,10 @@ async def set_new_password(
     owner = await read_owner(parts.sessions)
     if owner is None:
         raise SignedOut
-    if await parts.passwords.fits(body.new_password, owner.password_hash):
-        raise Denied(400, "same_password")
-    new_hash = await parts.passwords.hash(body.new_password)
+    with parts.passwords.take_place() as place:
+        if await place.fits(body.new_password, owner.password_hash):
+            raise Denied(400, "same_password")
+        new_hash = await place.hash(body.new_password)
 
     # When two browsers do this at the same moment, the second one finds the alarm ended and its session too
     changed = await session.scalar(

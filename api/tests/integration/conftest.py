@@ -126,7 +126,7 @@ async def phone(app: FastAPI, sql: Sql, clock: Clock, password_hash: str) -> Pho
 @pytest.fixture(scope="session")
 def _a_set_of_codes() -> dict[str, str]:
     """Made only once: ten codes are ten slow calculations."""
-    return asyncio.run(new_set(Passwords()))
+    return asyncio.run(new_set(Passwords().take_place()))
 
 
 @pytest.fixture

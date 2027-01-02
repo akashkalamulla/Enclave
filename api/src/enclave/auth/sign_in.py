@@ -19,6 +19,7 @@ from sqlalchemy.sql.dml import ReturningUpdate
 from enclave.auth import totp
 from enclave.auth.fields import AppCode, Input, TypedEmail, TypedPassword
 from enclave.auth.parts import Parts, ServerParts
+from enclave.auth.passwords import Place
 from enclave.auth.recovery import RecoveryCode, RecoveryCodeText, codes_left
 from enclave.auth.sessions import AuthMethod, end_all_sessions, start_session
 from enclave.auth.traces import count_attempt
@@ -88,7 +89,8 @@ async def sign_in_with_app(
     """Email, password and the code from the authenticator app."""
     owner = await _finished_owner(parts, session, ip, AuthMethod.APP_CODE)
     code = _code_of_app(parts, owner, body.code)
-    mistake = await _mistake_before_the_code(parts, owner, body)
+    with parts.passwords.take_place() as place:
+        mistake = await _mistake_before_the_code(place, owner, body)
     next_step = await _decide(session, response, ip, owner, mistake, code)
     await record_event(
         session,
@@ -107,8 +109,9 @@ async def sign_in_with_recovery_code(
 ) -> RecoveredBody:
     """Email, password and one recovery code, for who has no phone at hand."""
     owner = await _finished_owner(parts, session, ip, AuthMethod.RECOVERY_CODE)
-    code = await _recovery_code(parts, owner, body.recovery_code)
-    mistake = await _mistake_before_the_code(parts, owner, body)
+    with parts.passwords.take_place() as place:
+        code = await _recovery_code(parts, place, owner, body.recovery_code)
+        mistake = await _mistake_before_the_code(place, owner, body)
     next_step = await _decide(session, response, ip, owner, mistake, code)
     left = await codes_left(session)
     await record_event(
@@ -148,12 +151,12 @@ def _code_of_app(parts: Parts, owner: Owner, typed: str) -> TypedCode:
     )
 
 
-async def _recovery_code(parts: Parts, owner: Owner, typed: SecretStr) -> TypedCode:
+async def _recovery_code(parts: Parts, place: Place, owner: Owner, typed: SecretStr) -> TypedCode:
     async with parts.sessions() as session:
         ours = list(await session.scalars(select(RecoveryCode.code_hash)))
     # All codes have the same salt. So one calculation shows if this is one of them.
     # Without any code there is no salt. Then another one does, because nothing can be found anyway
-    hashed = await parts.passwords.hash_like(typed, ours[0] if ours else owner.password_hash)
+    hashed = await place.hash_like(typed, ours[0] if ours else owner.password_hash)
     return TypedCode(
         method=AuthMethod.RECOVERY_CODE,
         known=hashed in ours,
@@ -164,9 +167,9 @@ async def _recovery_code(parts: Parts, owner: Owner, typed: SecretStr) -> TypedC
     )
 
 
-async def _mistake_before_the_code(parts: Parts, owner: Owner, body: Credentials) -> Mistake | None:
+async def _mistake_before_the_code(place: Place, owner: Owner, body: Credentials) -> Mistake | None:
     # Always calculated, also for a wrong email. Otherwise that answer would be much faster
-    password_fits = await parts.passwords.fits(body.password, owner.password_hash)
+    password_fits = await place.fits(body.password, owner.password_hash)
     if not _same_email(body.email, owner.email):
         return Mistake.WRONG_EMAIL
     return None if password_fits else Mistake.WRONG_PASSWORD

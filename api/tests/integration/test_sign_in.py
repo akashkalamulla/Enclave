@@ -22,6 +22,7 @@ from signing_in import (
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from enclave import db
+from enclave.auth.passwords import Place
 from enclave.main import create_app
 from enclave.server_key import ServerKey
 
@@ -234,14 +235,14 @@ async def test_three_wrong_codes_at_once_are_three(
 async def test_the_old_password_is_worth_nothing_as_soon_as_a_new_one_is_saved(
     app: FastAPI, phone: Phone, sql: Sql, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fits = app.state.passwords.fits
+    fits = Place.fits
 
-    async def fits_and_then_it_is_changed(text: SecretStr, hashed: str) -> bool:
-        good: bool = await fits(text, hashed)
+    async def fits_and_then_it_is_changed(place: Place, text: SecretStr, hashed: str) -> bool:
+        good = await fits(place, text, hashed)
         await sql("UPDATE owner SET password_hash = '$argon2id$another'")
         return good
 
-    monkeypatch.setattr(app.state.passwords, "fits", fits_and_then_it_is_changed)
+    monkeypatch.setattr(Place, "fits", fits_and_then_it_is_changed)
     assert await sign_in(Browser(app), phone.code()) == NO
     assert await reasons(sql) == {"wrong_password": 1}
     assert await sql("SELECT * FROM session") == []
