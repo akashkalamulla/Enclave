@@ -124,7 +124,8 @@ async def sign_in_with_app(
         owner = await _finished_owner(parts, session, counted)
         code = _code_of_app(parts, owner, body.code)
         mistake = await _mistake_before_the_code(counted.place, owner, body)
-    next_step = await _decide(session, response, counted, owner, mistake, code)
+        async with parts.turns.to_decide():
+            next_step = await _decide(session, response, counted, owner, mistake, code)
     await record_event(
         session,
         Kind.SIGNED_IN,
@@ -145,7 +146,8 @@ async def sign_in_with_recovery_code(
         owner = await _finished_owner(parts, session, counted)
         code = await _recovery_code(parts, counted.place, owner, body.recovery_code)
         mistake = await _mistake_before_the_code(counted.place, owner, body)
-    next_step = await _decide(session, response, counted, owner, mistake, code)
+        async with parts.turns.to_decide():
+            next_step = await _decide(session, response, counted, owner, mistake, code)
     left = await codes_left(session)
     await record_event(
         session,
@@ -162,7 +164,8 @@ async def _finished_owner(parts: Parts, session: AsyncSession, counted: CountedT
     owner = await read_owner(parts.sessions)
     if owner is None or owner.setup_finished_at is None:
         # Faster than the other "no". That tells nobody anything: GET /setup says it too
-        await _refuse(session, counted, Mistake.SETUP_NOT_FINISHED)
+        async with parts.turns.to_decide():
+            await _refuse(session, counted, Mistake.SETUP_NOT_FINISHED)
     return owner
 
 
@@ -223,7 +226,7 @@ async def _decide(
     Every "no" sends the same commands to the database, also when one of them has nothing to do.
     After a "yes", the route still has to write its entry into the audit log.
     """
-    # Every sign-in waits here for the one before it. So they count one after the other
+    # Every sign-in waits here until the one before it is saved. So they count one after the other
     row = (
         await session.execute(
             select(

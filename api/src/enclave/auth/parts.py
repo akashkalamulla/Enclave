@@ -7,15 +7,15 @@ from fastapi import Depends
 from fastapi.requests import HTTPConnection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from enclave.auth.counting_line import CountingLine
 from enclave.auth.passwords import Passwords
+from enclave.auth.turns import Turns
 from enclave.server_key import ServerKey
 
 
 class Parts:
     def __init__(self, connection: HTTPConnection) -> None:
         state = connection.app.state
-        self.counting_line: CountingLine = state.counting_line
+        self.turns: Turns = state.turns
         self.passwords: Passwords = state.passwords
         self.server_key: ServerKey = state.server_key
         # The seconds since 1970. Only for the codes of the app: the times of a session come from the database

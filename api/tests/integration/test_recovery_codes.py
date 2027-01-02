@@ -101,6 +101,7 @@ async def test_wrong_codes_of_both_kinds_are_counted_together(
     assert await recover(browser, recovery_codes[1]) == in_with(8, "new_password")
 
 
+@pytest.mark.usefixtures("no_turns")
 async def test_the_same_code_five_times_at_once_lets_only_one_in(
     app: FastAPI, recovery_codes: list[str], sql: Sql, migrator: AsyncEngine
 ) -> None:

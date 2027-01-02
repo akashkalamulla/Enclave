@@ -276,6 +276,51 @@ async def test_a_flood_from_one_address_leaves_everybody_else_alone(
     assert answers.count(BUSY) == 1 and await tries_left(app, HERE) == 0
 
 
+@pytest.mark.parametrize(
+    ("path", "more", "finished", "calculated"),
+    [
+        ("/auth/password", {"code": "123456"}, True, 1),
+        ("/auth/recovery-code", {"recovery_code": "0000-0000"}, True, 2),
+        ("/setup", {}, False, 1),
+        ("/auth/password", {"code": "123456"}, False, 0),
+    ],
+    ids=["app code", "recovery code", "start of the setup", "sign-in before the setup is finished"],
+)
+async def test_a_flood_from_many_addresses_leaves_everybody_else_alone(
+    path: str,
+    more: dict[str, str],
+    finished: bool,
+    calculated: int,
+    app: FastAPI,
+    phone: Phone,
+    sql: Sql,
+    migrator: AsyncEngine,
+    calculations: list[str],
+) -> None:
+    """Each of them writes into the log at the end, and there is only one next line in it. Who waits for
+    that keeps no connection to the database."""
+    if not finished:
+        await sql("UPDATE owner SET setup_finished_at = NULL")
+    async with migrator.begin() as somebody:
+        await somebody.execute(text("SELECT 1 FROM audit_head FOR UPDATE"))
+        body = {"email": EMAIL, "password": WRONG} | more
+        flood = [asyncio.create_task(Browser(app).post(path, body)) for _ in range(12)]
+        async with asyncio.timeout(10):
+            while await sql("SELECT sum(tries) FROM ip_lockout") != [(12,)]:  # noqa: ASYNC110
+                await asyncio.sleep(0.01)
+            while len(calculations) < 12 * calculated:  # noqa: ASYNC110
+                await asyncio.sleep(0.01)
+        # Time enough to take all ten connections
+        await asyncio.sleep(0.3)
+        async with asyncio.timeout(2):
+            assert await tries_left(app, HERE) == 5
+        # They keep their places in the line of the passwords. So never more than 22 wait here
+        assert free_places(app.state.passwords) == PLACES - 12
+    assert {answer.status_code for answer in await asyncio.gather(*flood)} == {
+        201 if path == "/setup" else 401
+    }
+
+
 # When it breaks in the middle
 
 

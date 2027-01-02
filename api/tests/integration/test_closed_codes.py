@@ -3,6 +3,7 @@
 Then codes from the app are refused, also the right ones. A recovery code still works.
 """
 
+import pytest
 from browser import Browser
 from fakes.phone import Phone
 from fastapi import FastAPI
@@ -104,6 +105,7 @@ async def test_without_the_right_password_nothing_counts(app: FastAPI, phone: Ph
     assert await sign_in(Browser(app), phone.code()) == DONE
 
 
+@pytest.mark.usefixtures("no_turns")
 async def test_only_one_of_five_at_once_is_number_ten(
     app: FastAPI, phone: Phone, sql: Sql, migrator: AsyncEngine
 ) -> None:

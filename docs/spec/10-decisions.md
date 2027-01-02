@@ -361,7 +361,7 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
   - A locked address that tries again makes an email too, collected with the locks.
   - An address keeps its place in the log until its last own entry is 24 hours old. A try with the right password needs no place.
   - The longest request is 64 KB, for every route, also when it does not say its size. The chunks of an upload get a larger limit of their own in feature 12.
-  - One request has one place in the line of the passwords, for all its calculations. At most 4 connections to the database count tries at the same moment, so a flood leaves the others for who is signed in.
+  - One request has one place in the line of the passwords, for all its calculations and until it is decided. At most 4 tries are counted at the same moment, and they are decided one after the other. All others wait in the memory of the server, without a connection to the database. So a flood leaves connections for who is signed in, wherever it comes from.
 - **The known limits:**
   - A program on the PC itself can name any address. It gets around the limit for one address, but never around the limit for the whole account.
   - Devices behind the same IPv4 address count as one, for example in a mobile network. A device in Tailscale has two addresses, so it has twice five tries.

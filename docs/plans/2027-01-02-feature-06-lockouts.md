@@ -109,7 +109,7 @@ your phone -> Tailscale Serve -> Docker's gateway -> Caddy -> server
 
 1. **Before the calculation,** one short transaction takes the row of this address. Is it locked? Then 423, without a calculation. Otherwise the try counts, and the request gets its place in the line of the passwords. **The fifth try sets the lock at once.** If the line is full, all of this is undone: `503 busy` never costs a try.
 2. **After it:** a complete sign-in sets tries and locks back to 0, also the lock that this try has just set. After a "no" it stays as it is.
-3. **One request has one place in the line,** for all its calculations. At most 4 of the 10 connections to the database count tries at the same moment, so a flood leaves the others for who is signed in. At most 100 requests wait for that, and at most 50 of one address. The next one hears `503 busy`.
+3. **One request has one place in the line,** for all its calculations and until it is decided. At most 4 tries are counted at the same moment. They are decided one after the other, because each of them changes the row of the owner and the log. All others wait in the memory of the server, without one of its 10 connections to the database. So a flood leaves connections for who is signed in. At most 100 requests wait to be counted, and at most 50 of one address. The next one hears `503 busy`.
 
 | Answer | Body |
 | --- | --- |
@@ -255,7 +255,7 @@ def next_lock(locks_before: int) -> timedelta:
 | software-design-philosophy | I compared two designs: each route decides itself what the log gets, or one function does it. With the first one, the rules about places, joint entries and equal work would stand in five places. And the place in the line is taken inside the transaction that counts, so "take the try back when the line is full" is no case of its own |
 | clean-architecture | All rules stand in `limits.py`, without a database. So the owner can write `next_lock`, and a test can go through 24 hours in a millisecond. And only `ip.py` decides who may name an address: uvicorn's own way is switched off |
 | data-intensive-systems | Two commands, "read how often" and "write one more", would let 50 tries through. One command locks and reads the row, also when it is new. All rows are locked in one fixed order, so two tries never wait for each other for ever. And the 20 places are counted in a command of their own **after** the lock: in the same one, PostgreSQL would still see the old number |
-| production-readiness | Every table that a stranger can fill has an end and a job that empties it. And a flood from one locked address would take all 10 connections, so that nobody who is signed in could work: now counting gets at most 4 |
+| production-readiness | Every table that a stranger can fill has an end and a job that empties it. And a flood from one locked address would take all 10 connections, so that nobody who is signed in could work: now at most 4 are counted at the same moment, and one is decided |
 | superpowers:writing-plans | The list "Review focus". It asked what happens when the clock of the PC was wrong: a lock would have lasted a year |
 
 ## Global constraints
@@ -388,6 +388,7 @@ def next_lock(locks_before: int) -> timedelta:
 - [x] **Step 4: Tests first, when it breaks.** An error in the calculation, a database that fails at the end, a browser that goes away: the try is counted, and the line is as empty as before.
 - [x] **Step 5: Tests first, the setup.** Five starts from one address, then 423, from another address not. The finished setup sets it back. `409 setup_closed` costs no try.
 - [x] **Step 6:** Write it. The robot test: five wrong tries from one address through the real Caddy, then 423, and 5 left for the other one. The README gets the command that ends a lock in the building copy. Commit.
+- [x] **Step 7, found while trying task 13:** counting had its limit, but at the end each try waited for the row of the owner and kept a connection. So a flood from 200 addresses still took all ten. Tests first: twelve tries from twelve addresses wait for the log, in four ways (code from the app, recovery code, start of the setup, sign-in before the setup is finished), and somebody else gets an answer. Now they are decided one after the other, and the others wait in memory. Commit.
 
 ### Task 10: The limit for the whole account
 

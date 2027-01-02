@@ -235,6 +235,7 @@ async def test_a_double_click_signs_in_once_and_the_session_stays(
     assert await counted(sql) == (1, False)
 
 
+@pytest.mark.usefixtures("no_turns")
 async def test_the_same_code_five_times_at_once_lets_only_one_in(
     app: FastAPI, phone: Phone, sql: Sql, migrator: AsyncEngine
 ) -> None:
@@ -245,6 +246,7 @@ async def test_the_same_code_five_times_at_once_lets_only_one_in(
     assert len(await sql("SELECT * FROM session")) == 1
 
 
+@pytest.mark.usefixtures("no_turns")
 async def test_three_wrong_codes_at_once_are_three(
     app: FastAPI, phone: Phone, sql: Sql, migrator: AsyncEngine
 ) -> None:

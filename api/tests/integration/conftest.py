@@ -9,6 +9,7 @@ import redis_server
 from argon2 import PasswordHasher
 from audit_log import commands_after_the_log
 from fakes.phone import Clock, Phone
+from fakes.turns import NoTurns
 from fastapi import FastAPI
 from helpers import EMAIL, PASSWORD, SETTINGS, Sql
 from pydantic import SecretStr
@@ -57,6 +58,12 @@ async def app(clock: Clock, redis_url: SecretStr) -> AsyncIterator[FastAPI]:
     async with app.router.lifespan_context(app):
         yield app
     assert late == []
+
+
+@pytest.fixture
+def no_turns(app: FastAPI) -> None:
+    """Any number of tries can wait in the database at the same moment."""
+    app.state.turns = NoTurns()
 
 
 @pytest.fixture(scope="session")

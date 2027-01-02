@@ -9,8 +9,8 @@ from fastapi import FastAPI
 from enclave import audit, health, live
 from enclave.alerts import routes as alerts
 from enclave.auth import new_password, security, sessions, setup, sign_in, tries
-from enclave.auth.counting_line import CountingLine
 from enclave.auth.passwords import Passwords
+from enclave.auth.turns import Turns
 from enclave.body_limit import BodyLimit
 from enclave.config import ServerSettings, load_server_settings
 from enclave.db import database_answers, make_engine, make_sessions
@@ -45,7 +45,7 @@ def create_app(
     app = FastAPI(title="Enclave", docs_url=None, redoc_url=None, openapi_url=None, lifespan=while_it_runs)
     app.state.settings = settings
     app.state.server_key = ServerKey(settings.server_master_key)
-    app.state.counting_line = CountingLine()
+    app.state.turns = Turns()
     app.state.passwords = passwords
     app.state.clock = time.time
     app.state.sessions = db_sessions

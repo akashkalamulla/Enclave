@@ -76,7 +76,7 @@ async def counted_try(parts: Parts, ip: str, method: AuthMethod) -> AsyncIterato
     """
     place: Place | None = None
     try:
-        async with parts.counting_line.turn(ip), parts.sessions.begin() as session:
+        async with parts.turns.to_count(ip), parts.sessions.begin() as session:
             standing, now = await _lock_row(session, ip)
             if is_locked(standing, now):
                 await leave_trace(session, ip, Kind.ADDRESS_BLOCKED, method=method)

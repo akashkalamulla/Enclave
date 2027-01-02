@@ -4,6 +4,7 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel
 from sqlalchemy import false, func, insert, null, text, update
 from sqlalchemy.dialects.postgresql import insert as insert_or_replace
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from enclave.auth import recovery, totp
 from enclave.auth.fields import AppCode, Email, Input, NewPassword
@@ -65,14 +66,29 @@ async def start_setup(
     body: NewOwner, ip: VisitorIp, parts: ServerParts, session: DbSession, response: Response
 ) -> None:
     """Make the owner. Started again before the first code, it replaces the unfinished one."""
-    # Only to save the slow calculation. The command below is the one that decides
+    # Only to save the slow calculation. `_save_unfinished_owner` is the one that decides
     if not await _is_open(parts):
         raise Denied(409, "setup_closed")
     # Nobody has shown yet that they are the owner. So it counts like a wrong try, until the setup is finished
     async with counted_try(parts, ip, AuthMethod.SETUP) as counted:
         password_hash = await counted.place.hash(body.password)
+        async with parts.turns.to_decide():
+            await _save_unfinished_owner(session, body.email, password_hash)
+            await end_all_sessions(session)
+            await start_session(session, response, AuthMethod.SETUP, ip)
+            standing, _ = await standing_of(session, ip)
+            await leave_trace(
+                session,
+                ip,
+                Kind.SETUP_STARTED,
+                method=AuthMethod.SETUP,
+                locked_minutes=counted.lock_minutes(standing),
+            )
+
+
+async def _save_unfinished_owner(session: AsyncSession, email: str, password_hash: str) -> None:
     fresh = {
-        "email": body.email,
+        "email": email,
         "password_hash": password_hash,
         "must_change_password": false(),
         "totp_secret_enc": null(),
@@ -93,16 +109,6 @@ async def start_setup(
     )
     if made is None:
         raise Denied(409, "setup_closed")
-    await end_all_sessions(session)
-    await start_session(session, response, AuthMethod.SETUP, ip)
-    standing, _ = await standing_of(session, ip)
-    await leave_trace(
-        session,
-        ip,
-        Kind.SETUP_STARTED,
-        method=AuthMethod.SETUP,
-        locked_minutes=counted.lock_minutes(standing),
-    )
 
 
 @router.post("/security/totp", responses=may_answer(401, 403))
