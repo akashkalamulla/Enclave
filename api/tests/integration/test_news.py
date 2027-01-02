@@ -18,7 +18,7 @@ from fastapi import FastAPI
 from helpers import PASSWORD, SETTINGS, Sql
 from pydantic import SecretStr
 from redis.asyncio import Redis
-from signing_in import DONE, NEW_PASSWORD, NO, recover, sign_in
+from signing_in import DONE, NEW_PASSWORD, NO, no, recover, sign_in
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -278,8 +278,8 @@ async def test_every_answer_is_the_same_and_every_alert_is_saved(
     assert await sign_in(owner, phone.code()) == DONE
     assert await sign_in(thief, phone.next_code(), password="wrong") == NO
     assert await recover(owner, recovery_codes[0]) == (200, {"next": "done", "codes_left": 9})
-    for _ in range(3):
-        assert await sign_in(thief, phone.wrong_code()) == NO
+    for left in (3, 2, 1):
+        assert await sign_in(thief, phone.wrong_code()) == no(left)
     assert await sign_in(owner, phone.next_code()) == NEW_PASSWORD
     answer = await owner.put("/security/password", {"new_password": f"{PASSWORD} 2"})
     assert (answer.status_code, answer.json()) == (200, {"next": "done"})

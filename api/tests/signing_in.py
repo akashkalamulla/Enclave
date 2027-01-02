@@ -17,7 +17,15 @@ from enclave.ip import VisitorIp
 # The status and the body
 type Answer = tuple[int, dict[str, Any]]
 
-NO: Answer = (401, {"code": "wrong_sign_in"})
+
+def no(left: int, lock: int = 900) -> Answer:
+    """A wrong try. This address has so many left, and then it is locked for so many seconds."""
+    return 401, {"code": "wrong_sign_in", "tries_left": left, "lock_seconds": lock}
+
+
+# The first wrong try of an address. Each new `Browser` has one of its own
+NO = no(4)
+BUSY: Answer = (503, {"code": "busy"})
 DONE: Answer = (200, {"next": "done"})
 NEW_PASSWORD: Answer = (200, {"next": "new_password"})
 
@@ -34,6 +42,25 @@ async def recover(browser: Browser, code: str, *, email: str = EMAIL, password: 
         "/auth/recovery-code", {"email": email, "password": password, "recovery_code": code}
     )
     return answer.status_code, answer.json()
+
+
+def is_locked(answer: Answer, seconds: int = 900) -> bool:
+    """The address has no try left, and has to wait for about so long. A slow PC needs a moment to answer."""
+    status, body = answer
+    return (status, body["code"], body.get("tries_left")) == (423, "locked", 0) and (
+        seconds - 30 < body["lock_seconds"] <= seconds
+    )
+
+
+async def one_try_left(sql: Sql, ip: str) -> None:
+    """This address has made four mistakes already."""
+    await sql("INSERT INTO ip_lockout (ip, tries, last_try_at) VALUES (:ip, 4, now())", ip=ip)
+
+
+async def tries_left(app: FastAPI, ip: str) -> int:
+    """What the page hears, before or after a try."""
+    left: int = (await Browser(app, ip).get("/auth/tries")).json()["tries_left"]
+    return left
 
 
 def a_door_without_a_password(app: FastAPI) -> FastAPI:

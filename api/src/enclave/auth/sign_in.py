@@ -23,8 +23,9 @@ from enclave.auth.passwords import Place
 from enclave.auth.recovery import RecoveryCode, RecoveryCodeText, codes_left
 from enclave.auth.sessions import AuthMethod, end_all_sessions, start_session
 from enclave.auth.traces import count_attempt
+from enclave.auth.tries import counted_try, forget_tries, refusal, standing_of
 from enclave.db import DbSession
-from enclave.errors import Refused, may_answer
+from enclave.errors import may_answer
 from enclave.events import Actor, Kind, record_event
 from enclave.ip import VisitorIp
 from enclave.owner import Owner, read_owner
@@ -82,15 +83,15 @@ class TypedCode:
     use_up: ReturningUpdate[tuple[UUID]]
 
 
-@router.post("/auth/password", responses=may_answer(401, 413, 422, 503))
+@router.post("/auth/password", responses=may_answer(401, 413, 422, 423, 503))
 async def sign_in_with_app(
     body: WithApp, ip: VisitorIp, parts: ServerParts, session: DbSession, response: Response
 ) -> SignedInBody:
     """Email, password and the code from the authenticator app."""
-    owner = await _finished_owner(parts, session, ip, AuthMethod.APP_CODE)
-    code = _code_of_app(parts, owner, body.code)
-    with parts.passwords.take_place() as place:
-        mistake = await _mistake_before_the_code(place, owner, body)
+    async with counted_try(parts, ip, AuthMethod.APP_CODE) as counted:
+        owner = await _finished_owner(parts, session, ip, AuthMethod.APP_CODE)
+        code = _code_of_app(parts, owner, body.code)
+        mistake = await _mistake_before_the_code(counted.place, owner, body)
     next_step = await _decide(session, response, ip, owner, mistake, code)
     await record_event(
         session,
@@ -103,15 +104,15 @@ async def sign_in_with_app(
     return SignedInBody(next=next_step)
 
 
-@router.post("/auth/recovery-code", responses=may_answer(401, 413, 422, 503))
+@router.post("/auth/recovery-code", responses=may_answer(401, 413, 422, 423, 503))
 async def sign_in_with_recovery_code(
     body: WithRecoveryCode, ip: VisitorIp, parts: ServerParts, session: DbSession, response: Response
 ) -> RecoveredBody:
     """Email, password and one recovery code, for who has no phone at hand."""
-    owner = await _finished_owner(parts, session, ip, AuthMethod.RECOVERY_CODE)
-    with parts.passwords.take_place() as place:
-        code = await _recovery_code(parts, place, owner, body.recovery_code)
-        mistake = await _mistake_before_the_code(place, owner, body)
+    async with counted_try(parts, ip, AuthMethod.RECOVERY_CODE) as counted:
+        owner = await _finished_owner(parts, session, ip, AuthMethod.RECOVERY_CODE)
+        code = await _recovery_code(parts, counted.place, owner, body.recovery_code)
+        mistake = await _mistake_before_the_code(counted.place, owner, body)
     next_step = await _decide(session, response, ip, owner, mistake, code)
     left = await codes_left(session)
     await record_event(
@@ -217,8 +218,9 @@ async def _decide(
     await end_all_sessions(session, only_if=fires)
     if mistake:
         await _refuse(session, ip, code.method, mistake, tripwire_fires=fires)
-    await count_attempt(session, ip, code.method, "signed_in", reason=None)
     await start_session(session, response, code.method, ip)
+    await forget_tries(session, ip)
+    await count_attempt(session, ip, code.method, "signed_in", reason=None)
     return "new_password" if must_change else "done"
 
 
@@ -226,7 +228,9 @@ async def _refuse(
     session: AsyncSession, ip: str, method: AuthMethod, mistake: Mistake, *, tripwire_fires: bool = False
 ) -> NoReturn:
     """Say no, and keep why. The third wrong code is not one entry more, it only has another word."""
+    # As it stands now: in the meantime, another try from there may have locked it, or signed in
+    standing, now = await standing_of(session, ip)
     await count_attempt(session, ip, method, "refused", mistake)
     kind = Kind.TRIPWIRE_FIRED if tripwire_fires else Kind.SIGN_IN_REFUSED
     await record_event(session, kind, Actor.UNKNOWN, ip, method=method, reason=mistake)
-    raise Refused(401, "wrong_sign_in")
+    raise refusal(standing, now)

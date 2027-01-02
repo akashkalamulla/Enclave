@@ -17,6 +17,7 @@ from enclave.auth.sessions import (
     end_all_sessions,
     start_session,
 )
+from enclave.auth.tries import counted_try, forget_tries
 from enclave.db import DbSession
 from enclave.errors import Denied, may_answer
 from enclave.events import Actor, Kind, record_event
@@ -58,7 +59,7 @@ async def setup_state(parts: ServerParts) -> SetupState:
     return SetupState(open=await _is_open(parts))
 
 
-@router.post("/setup", status_code=201, responses=may_answer(409, 413, 422, 503))
+@router.post("/setup", status_code=201, responses=may_answer(409, 413, 422, 423, 503))
 async def start_setup(
     body: NewOwner, ip: VisitorIp, parts: ServerParts, session: DbSession, response: Response
 ) -> None:
@@ -66,8 +67,9 @@ async def start_setup(
     # Only to save the slow calculation. The command below is the one that decides
     if not await _is_open(parts):
         raise Denied(409, "setup_closed")
-    with parts.passwords.take_place() as place:
-        password_hash = await place.hash(body.password)
+    # Nobody has shown yet that they are the owner. So it counts like a wrong try, until the setup is finished
+    async with counted_try(parts, ip, AuthMethod.SETUP) as counted:
+        password_hash = await counted.place.hash(body.password)
     fresh = {
         "email": body.email,
         "password_hash": password_hash,
@@ -140,6 +142,7 @@ async def confirm_app(
     await session.execute(insert(RecoveryCode), [{"code_hash": hashed} for hashed in codes.values()])
     await end_all_sessions(session)
     await start_session(session, response, AuthMethod.APP_CODE, visitor.ip)
+    await forget_tries(session, visitor.ip)
     await record_event(session, Kind.AUTHENTICATOR_ADDED, Actor.OWNER, visitor.ip)
     return RecoveryCodes(recovery_codes=list(codes))
 

@@ -382,12 +382,12 @@ def next_lock(locks_before: int) -> timedelta:
 **Consumes:** `limits.py`, `VisitorIp`, `count_attempt`, `Passwords.take_place`
 **Produces:** `CountedTry(place: Place, standing: Standing)`, how the address stands with this try; `counted_try(parts: Parts, ip: str, method: AuthMethod) -> AsyncContextManager[CountedTry]` (423 when locked, `Busy` when the line is full); `forget_tries(session, ip)`; `standing_of(session, ip)`; `GET /auth/tries`
 
-- [ ] **Step 1: Tests first, the count.** 50 at once from one address: 5 calculations, 50 times 423. Five wrong ones, one after the other: the numbers of section 5. Another address is free at the same moment. A right fifth try gets in, and the count is 0. After the lock is over: 5 left, and the next lock is 1 hour. A 422 and a 503 cost nothing.
-- [ ] **Step 2: Tests first, nobody learns anything.** For each `Mistake`, with both kinds of codes, and when the tripwire fires: the same status, the same body, the same header. A locked address gets the same 423 for a right password.
-- [ ] **Step 3: Tests first, who is in stays in.** From a locked address: the list of sessions, and signing out, work. And while 30 requests wait for the row of one address, somebody who is signed in gets an answer. The 51st of one address hears `503`, and another address still gets in.
-- [ ] **Step 4: Tests first, when it breaks.** An error in the calculation, a database that fails at the end, a browser that goes away: the try is counted, and the line is as empty as before.
-- [ ] **Step 5: Tests first, the setup.** Five starts from one address, then 423, from another address not. The finished setup sets it back. `409 setup_closed` costs no try.
-- [ ] **Step 6:** Write it. The robot test: five wrong tries from one address through the real Caddy, then 423, and 5 left for the other one. The README gets the command that ends a lock in the building copy. Commit.
+- [x] **Step 1: Tests first, the count.** 50 at once from one address: 5 calculations, 50 times 423. Five wrong ones, one after the other: the numbers of section 5. Another address is free at the same moment. A right fifth try gets in, and the count is 0. After the lock is over: 5 left, and the next lock is 1 hour. A 422 and a 503 cost nothing.
+- [x] **Step 2: Tests first, nobody learns anything.** For each `Mistake`, with both kinds of codes, and when the tripwire fires: the same status, the same body, the same header. A locked address gets the same 423 for a right password.
+- [x] **Step 3: Tests first, who is in stays in.** From a locked address: the list of sessions, and signing out, work. And while 30 requests wait for the row of one address, somebody who is signed in gets an answer. The 51st of one address hears `503`, and another address still gets in.
+- [x] **Step 4: Tests first, when it breaks.** An error in the calculation, a database that fails at the end, a browser that goes away: the try is counted, and the line is as empty as before.
+- [x] **Step 5: Tests first, the setup.** Five starts from one address, then 423, from another address not. The finished setup sets it back. `409 setup_closed` costs no try.
+- [x] **Step 6:** Write it. The robot test: five wrong tries from one address through the real Caddy, then 423, and 5 left for the other one. The README gets the command that ends a lock in the building copy. Commit.
 
 ### Task 10: The limit for the whole account
 

@@ -11,7 +11,9 @@ from signing_in import (
     at_the_same_moment,
     counted,
     is_in,
+    is_locked,
     is_signed_out,
+    one_try_left,
     reasons,
     recover,
     sign_in,
@@ -108,8 +110,14 @@ async def test_the_same_code_five_times_at_once_lets_only_one_in(
     assert await sql("SELECT count(*) FROM recovery_code WHERE used_at IS NOT NULL") == [(1,)]
 
 
+@pytest.mark.parametrize("number_five", [False, True])
 async def test_every_no_is_the_same_work(
-    app: FastAPI, recovery_codes: list[str], calculations: list[str], commands: list[str]
+    number_five: bool,
+    app: FastAPI,
+    recovery_codes: list[str],
+    sql: Sql,
+    calculations: list[str],
+    commands: list[str],
 ) -> None:
     await recover(Browser(app), recovery_codes[0])
     work = []
@@ -121,9 +129,13 @@ async def test_every_no_is_the_same_work(
         (recovery_codes[0], {}),
         ("0000-0000", {}),
     ):
+        browser = Browser(app)
+        if number_five:
+            await one_try_left(sql, browser.ip)
         calculations.clear()
         commands.clear()
-        assert await recover(Browser(app), code, **changed) == NO
+        answer = await recover(browser, code, **changed)
+        assert is_locked(answer) if number_five else answer == NO
         work.append((list(calculations), list(commands)))
     assert len(work[0][0]) == 2
     assert all(one == work[0] for one in work)

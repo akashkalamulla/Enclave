@@ -6,6 +6,7 @@ from collections.abc import Iterator
 
 import argon2
 import pytest
+from helpers import free_places
 from pydantic import SecretStr
 
 from enclave.auth.passwords import Passwords, Place
@@ -31,19 +32,6 @@ def place(passwords: Passwords) -> Place:
 async def all_have_started() -> None:
     """Every task that is made before this has run up to its first wait."""
     await asyncio.sleep(0)
-
-
-def free_places(passwords: Passwords) -> int:
-    """It takes all that are free, and gives them back."""
-    taken: list[Place] = []
-    try:
-        while True:
-            taken.append(passwords.take_place())
-    except Busy:
-        return len(taken)
-    finally:
-        for place in taken:
-            place.leave()
 
 
 async def test_the_right_password_fits_and_a_wrong_one_does_not(place: Place) -> None:

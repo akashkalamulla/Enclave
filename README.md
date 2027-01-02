@@ -123,6 +123,7 @@ uv sync --project api --frozen
 | You see | Do this |
 | --- | --- |
 | `failed to connect to the docker API` | Start Docker Desktop and wait until it is ready |
+| `423` and `locked` when you sign in | Five tries from your address were wrong. Wait as long as it says, or take another device. In the building copy, this ends every lock at once: `docker compose exec postgres psql -U enclave -c "DELETE FROM ip_lockout"` |
 | `port is already allocated` or `ports are not available` | Copy `.env.example` to `.env`, change that number, start again |
 | `secret file ... does not exist` | `docker compose down`, then step 1 of "First start", then start again |
 | `container enclave-dev-api-1 is unhealthy`, or the same with `worker` | `docker compose logs api` or `docker compose logs worker` says why, in the last line. If a secret file is missing: `docker compose down`, then step 1 of "First start", then start again |

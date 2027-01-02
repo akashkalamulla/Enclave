@@ -148,6 +148,7 @@ WHO_MAY = {
     "GET /healthz": EVERYBODY,
     "GET /setup": EVERYBODY,
     "POST /setup": EVERYBODY,
+    "GET /auth/tries": EVERYBODY,
     "POST /security/totp": SETTING_UP,
     "POST /security/totp/confirm": SETTING_UP,
     "POST /auth/password": EVERYBODY,

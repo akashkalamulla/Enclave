@@ -1,21 +1,25 @@
 import asyncio
-import time
 
 import httpx2
 import pytest
 from browser import Browser
+from fakes.passwords import Held
 from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, NO_APP_CODES, PASSWORD, SETTINGS, Sql, get
 from pydantic import SecretStr
 from signing_in import (
+    BUSY,
     DONE,
     NEW_PASSWORD,
     NO,
     at_the_same_moment,
     counted,
     is_in,
+    is_locked,
     is_signed_out,
+    no,
+    one_try_left,
     reasons,
     sign_in,
 )
@@ -48,10 +52,16 @@ async def test_an_owner_whose_address_the_setup_would_refuse_today_is_not_locked
     assert await sign_in(Browser(app), phone.code(), email="anna@example,com") == DONE
 
 
-async def test_every_no_is_the_same_and_leaves_its_own_trace(app: FastAPI, phone: Phone, sql: Sql) -> None:
+@pytest.mark.parametrize("number_five", [False, True])
+async def test_every_no_is_the_same_and_leaves_its_own_trace(
+    number_five: bool, app: FastAPI, phone: Phone, sql: Sql
+) -> None:
     async def body(**changed: str) -> httpx2.Response:
+        browser = Browser(app)
+        if number_five:
+            await one_try_left(sql, browser.ip)
         fields = {"email": EMAIL, "password": PASSWORD, "code": phone.code()} | changed
-        return await Browser(app).post("/auth/password", fields)
+        return await browser.post("/auth/password", fields)
 
     await sign_in(Browser(app), phone.code())
     answers = [
@@ -61,17 +71,21 @@ async def test_every_no_is_the_same_and_leaves_its_own_trace(app: FastAPI, phone
         await body(password=""),
         await body(code=phone.wrong_code()),
         await body(email="ben@example.com", password="another password", code=phone.wrong_code()),
+        await body(code=phone.wrong_code()),  # The third one in a row: the tripwire fires
     ]
-    assert {(answer.status_code, answer.text, str(answer.headers)) for answer in answers} == {
-        (401, answers[0].text, str(answers[0].headers))
+    assert await counted(sql) == (3, True)
+    for answer in answers:
+        came = (answer.status_code, answer.json())
+        assert is_locked(came) if number_five else came == NO
+    assert {(answer.text, str(answer.headers)) for answer in answers} == {
+        (answers[0].text, str(answers[0].headers))
     }
-    assert answers[0].json() == NO[1]
     assert await reasons(sql) == {
         None: 1,
         "used_code": 1,
         "wrong_email": 2,
         "wrong_password": 2,
-        "wrong_code": 1,
+        "wrong_code": 2,
     }
 
 
@@ -123,7 +137,7 @@ async def test_a_code_works_only_once_and_then_the_next_one(app: FastAPI, phone:
     assert await sign_in(first, code) == DONE
     assert await sign_in(second, code) == NO
     clock.forward(30)
-    assert await sign_in(second, code) == NO
+    assert await sign_in(second, code) == no(3)
     assert await sign_in(second, phone.code()) == DONE
     assert await is_in(first)
 
@@ -251,9 +265,16 @@ async def test_the_old_password_is_worth_nothing_as_soon_as_a_new_one_is_saved(
 # What nobody may notice
 
 
+@pytest.mark.parametrize("number_five", [False, True])
 @pytest.mark.parametrize("switch_on", [True, False])
 async def test_every_no_is_the_same_work(
-    switch_on: bool, app: FastAPI, phone: Phone, sql: Sql, calculations: list[str], commands: list[str]
+    switch_on: bool,
+    number_five: bool,
+    app: FastAPI,
+    phone: Phone,
+    sql: Sql,
+    calculations: list[str],
+    commands: list[str],
 ) -> None:
     # The tripwire is always an alert, a wrong sign-in only with its switch
     await sql("UPDATE alert_rule SET enabled = :on", on=switch_on)
@@ -267,9 +288,13 @@ async def test_every_no_is_the_same_work(
         (phone.wrong_code(), {}),  # The third one in a row: here the tripwire fires
         (phone.wrong_code(), {}),
     ):
+        browser = Browser(app)
+        if number_five:
+            await one_try_left(sql, browser.ip)
         calculations.clear()
         commands.clear()
-        assert await sign_in(Browser(app), code, **changed) == NO
+        answer = await sign_in(browser, code, **changed)
+        assert is_locked(answer) if number_five else answer == NO
         work.append((list(calculations), list(commands)))
     assert len(work[0][0]) == 1 and len(work[0][1]) >= 8
     for table in ("audit_event", "alert", "alert_delivery"):
@@ -282,22 +307,20 @@ async def test_many_at_once_leave_the_rest_of_the_server_alone(
 ) -> None:
     # Only one connection: if a sign-in kept it while it calculates, nobody else would get through
     monkeypatch.setattr(db, "CONNECTIONS", 1)
-    small = create_app(
-        SETTINGS.model_copy(
-            update={"db_app_url": SecretStr(str(app.state.settings.db_app_url.get_secret_value()))}
-        )
-    )
+    small = create_app(SETTINGS.model_copy(update={"db_app_url": app.state.settings.db_app_url}))
     small.state.clock = clock
+    small.state.passwords = held = Held()
     async with small.router.lifespan_context(small):
         many = [asyncio.create_task(sign_in(Browser(small), phone.wrong_code())) for _ in range(30)]
-        while not all(task.done() for task in many):
-            start = time.monotonic()
-            answer = await get(small, "/api/v1/healthz")
-            assert answer.status_code == 200 and time.monotonic() - start < 1
-        answers = [task.result() for task in many]
-    # Number 23 is too many. But until the last one arrives, a few are ready already
-    busy = answers.count((503, {"code": "busy"}))
-    assert 1 <= busy <= 8 and answers.count(NO) == 30 - busy
+        # These have a place. Number 23 is too many, and hears it at once
+        await held.until_asked(22)
+        sent_away, _ = await asyncio.wait(many, timeout=1)
+        assert [one.result() for one in sent_away] == [BUSY] * 8
+        assert (await get(small, "/api/v1/healthz")).status_code == 200
+        held.go.set()
+        answers = await asyncio.gather(*many)
+    held.close()
+    assert answers.count(BUSY) == 8 and answers.count(NO) == 22
 
 
 async def test_with_another_server_key_it_is_an_error_and_never_a_wrong_code(
