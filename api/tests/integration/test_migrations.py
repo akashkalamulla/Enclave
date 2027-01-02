@@ -122,6 +122,21 @@ async def test_only_the_server_may_call_the_function_that_deletes(migrator: Asyn
         assert set(found) == {("delete_old_rows", "enclave_app"), ("delete_old_rows", "enclave_migrate")}
 
 
+@pytest.mark.usefixtures("tables")
+async def test_such_a_function_looks_for_its_tables_only_where_we_say(migrator: AsyncEngine) -> None:
+    """Otherwise who calls it could bring a table of their own, with the same name."""
+    async with migrator.connect() as connection:
+        found = await connection.execute(
+            text(
+                """
+                SELECT proname, 'search_path=pg_catalog, pg_temp' = ANY (proconfig)
+                FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef
+                """
+            )
+        )
+        assert set(found) == {("delete_old_rows", True)}
+
+
 @pytest.mark.parametrize(
     "command",
     [

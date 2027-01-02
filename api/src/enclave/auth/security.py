@@ -15,7 +15,8 @@ router = APIRouter()
 class SecurityBody(BaseModel):
     """Only what really holds today. So nothing about countries or Tor: nobody checks them yet (D39).
 
-    `lock_seconds`: how long the first lock of an address lasts, the second one in a row, and the third."""
+    `lock_seconds`: how long the first lock of an address lasts, the second one in a row, and the third.
+    """
 
     recovery_codes_left: int
     tries_until_lock: int

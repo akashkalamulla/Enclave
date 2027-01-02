@@ -121,7 +121,8 @@ class EntryBody(BaseModel):
     and with most of it the page still opens. Not with all of it: an impossible time, for example,
     gives an error 500. See the known limits in docs/features/04-audit-log.md.
 
-    `alert`: how far the message to the owner about this entry is. Empty: there is none."""
+    `alert`: how far the message to the owner about this entry is. Empty: there is none.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
