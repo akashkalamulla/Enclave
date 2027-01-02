@@ -30,11 +30,16 @@ def migrations(connection: Connection) -> Config:
 
 
 async def rebuild() -> None:
-    """Throw all tables away and make them again. So it does not matter what an older test left behind."""
+    """Throw everything away and make it again. So it does not matter what an older test left behind."""
     engine = make_engine(address("db_migrate_url"))
     async with engine.begin() as connection:
         for table in await _tables(engine):
             await connection.execute(text(f'DROP TABLE "{table}" CASCADE'))
+        # They would keep their old rights
+        for function in await connection.scalars(
+            text("SELECT oid::regprocedure::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace")
+        ):
+            await connection.execute(text(f"DROP FUNCTION {function}"))
     async with engine.connect() as connection:
         await connection.run_sync(lambda sync: command.upgrade(migrations(sync), "head"))
     await engine.dispose()
@@ -54,6 +59,7 @@ async def empty(engine: AsyncEngine) -> None:
         await connection.execute(
             text("INSERT INTO alert_rule VALUES ('sign_in', true), ('sign_in_failed', true)")
         )
+        await connection.execute(text("INSERT INTO joint_entry DEFAULT VALUES"))
         await guard(connection, on=True)
 
 

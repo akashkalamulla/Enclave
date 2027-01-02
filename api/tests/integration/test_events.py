@@ -133,7 +133,10 @@ async def test_without_the_place_of_the_newest_entry_nothing_goes_on(
     with pytest.raises(NoResultFound):
         async with sessions.begin() as session:
             await session.execute(
-                text("INSERT INTO login_attempt (method, result) VALUES ('password_totp', 'signed_in')")
+                text(
+                    "INSERT INTO login_attempt (starts_at, method, result)"
+                    " VALUES (now(), 'password_totp', 'signed_in')"
+                )
             )
             await record_event(session, Kind.SIGNED_IN, Actor.OWNER)
     assert await sql("SELECT * FROM login_attempt") == await sql("SELECT * FROM audit_event") == []

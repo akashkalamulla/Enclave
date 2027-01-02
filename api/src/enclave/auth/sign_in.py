@@ -12,19 +12,20 @@ from uuid import UUID
 
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, SecretStr
-from sqlalchemy import func, insert, literal, select, update
+from sqlalchemy import func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.dml import ReturningUpdate
 
 from enclave.auth import totp
-from enclave.auth.attempts import LoginAttempt
 from enclave.auth.fields import AppCode, Input, TypedEmail, TypedPassword
 from enclave.auth.parts import Parts, ServerParts
 from enclave.auth.recovery import RecoveryCode, RecoveryCodeText, codes_left
 from enclave.auth.sessions import AuthMethod, end_all_sessions, start_session
+from enclave.auth.traces import count_attempt
 from enclave.db import DbSession
 from enclave.errors import Refused, may_answer
 from enclave.events import Actor, Kind, record_event
+from enclave.ip import VisitorIp
 from enclave.owner import Owner, read_owner
 
 # In a row, with the right password. Then the password is probably known to somebody else (D36)
@@ -82,13 +83,13 @@ class TypedCode:
 
 @router.post("/auth/password", responses=may_answer(401, 413, 422, 503))
 async def sign_in_with_app(
-    body: WithApp, parts: ServerParts, session: DbSession, response: Response
+    body: WithApp, ip: VisitorIp, parts: ServerParts, session: DbSession, response: Response
 ) -> SignedInBody:
     """Email, password and the code from the authenticator app."""
-    owner = await _finished_owner(parts, session, AuthMethod.APP_CODE)
+    owner = await _finished_owner(parts, session, ip, AuthMethod.APP_CODE)
     code = _code_of_app(parts, owner, body.code)
     mistake = await _mistake_before_the_code(parts, owner, body)
-    next_step = await _decide(session, response, owner, mistake, code)
+    next_step = await _decide(session, response, ip, owner, mistake, code)
     await record_event(
         session,
         Kind.SIGNED_IN,
@@ -101,13 +102,13 @@ async def sign_in_with_app(
 
 @router.post("/auth/recovery-code", responses=may_answer(401, 413, 422, 503))
 async def sign_in_with_recovery_code(
-    body: WithRecoveryCode, parts: ServerParts, session: DbSession, response: Response
+    body: WithRecoveryCode, ip: VisitorIp, parts: ServerParts, session: DbSession, response: Response
 ) -> RecoveredBody:
     """Email, password and one recovery code, for who has no phone at hand."""
-    owner = await _finished_owner(parts, session, AuthMethod.RECOVERY_CODE)
+    owner = await _finished_owner(parts, session, ip, AuthMethod.RECOVERY_CODE)
     code = await _recovery_code(parts, owner, body.recovery_code)
     mistake = await _mistake_before_the_code(parts, owner, body)
-    next_step = await _decide(session, response, owner, mistake, code)
+    next_step = await _decide(session, response, ip, owner, mistake, code)
     left = await codes_left(session)
     await record_event(
         session,
@@ -119,11 +120,11 @@ async def sign_in_with_recovery_code(
     return RecoveredBody(next=next_step, codes_left=left)
 
 
-async def _finished_owner(parts: Parts, session: AsyncSession, method: AuthMethod) -> Owner:
+async def _finished_owner(parts: Parts, session: AsyncSession, ip: str, method: AuthMethod) -> Owner:
     owner = await read_owner(parts.sessions)
     if owner is None or owner.setup_finished_at is None:
         # Faster than the other "no". That tells nobody anything: GET /setup says it too
-        await _refuse(session, method, Mistake.SETUP_NOT_FINISHED)
+        await _refuse(session, ip, method, Mistake.SETUP_NOT_FINISHED)
     return owner
 
 
@@ -174,7 +175,12 @@ def _same_email(typed: str, real: str) -> bool:
 
 
 async def _decide(
-    session: AsyncSession, response: Response, owner: Owner, mistake: Mistake | None, code: TypedCode
+    session: AsyncSession,
+    response: Response,
+    ip: str,
+    owner: Owner,
+    mistake: Mistake | None,
+    code: TypedCode,
 ) -> Literal["done", "new_password"]:
     """Start a session, or count the wrong code and refuse. All slow calculations are done before this.
 
@@ -205,17 +211,17 @@ async def _decide(
     # Only at the moment when it fires. Later wrong codes must not end the session that sets the new password
     await end_all_sessions(session, only_if=fires)
     if mistake:
-        await _refuse(session, code.method, mistake, tripwire_fires=fires)
-    await session.execute(insert(LoginAttempt).values(method=code.method, result="signed_in"))
+        await _refuse(session, ip, code.method, mistake, tripwire_fires=fires)
+    await count_attempt(session, ip, code.method, "signed_in", reason=None)
     await start_session(session, response, code.method)
     return "new_password" if must_change else "done"
 
 
 async def _refuse(
-    session: AsyncSession, method: AuthMethod, mistake: Mistake, *, tripwire_fires: bool = False
+    session: AsyncSession, ip: str, method: AuthMethod, mistake: Mistake, *, tripwire_fires: bool = False
 ) -> NoReturn:
     """Say no, and keep why. The third wrong code is not one entry more, it only has another word."""
-    await session.execute(insert(LoginAttempt).values(method=method, result="refused", reason=mistake))
+    await count_attempt(session, ip, method, "refused", mistake)
     kind = Kind.TRIPWIRE_FIRED if tripwire_fires else Kind.SIGN_IN_REFUSED
     await record_event(session, kind, Actor.UNKNOWN, method=method, reason=mistake)
     raise Refused(401, "wrong_sign_in")

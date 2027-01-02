@@ -31,8 +31,8 @@ async def test_email_password_and_code_sign_in(app: FastAPI, phone: Phone, sql: 
     assert await sign_in(browser, phone.code()) == DONE
     (session,) = (await browser.get("/sessions")).json()["sessions"]
     assert session["method"] == "password_totp"
-    assert await sql("SELECT method, result, reason FROM login_attempt") == [
-        ("password_totp", "signed_in", None)
+    assert await sql("SELECT ip, method, result, reason, tries FROM login_attempt") == [
+        (browser.ip, "password_totp", "signed_in", None, 1)
     ]
 
 
@@ -65,15 +65,13 @@ async def test_every_no_is_the_same_and_leaves_its_own_trace(app: FastAPI, phone
         (401, answers[0].text, str(answers[0].headers))
     }
     assert answers[0].json() == NO[1]
-    assert await reasons(sql) == [
-        None,
-        "used_code",
-        "wrong_email",
-        "wrong_password",
-        "wrong_password",
-        "wrong_code",
-        "wrong_email",
-    ]
+    assert await reasons(sql) == {
+        None: 1,
+        "used_code": 1,
+        "wrong_email": 2,
+        "wrong_password": 2,
+        "wrong_code": 1,
+    }
 
 
 @pytest.mark.parametrize("unfinished", [False, True])
@@ -82,7 +80,7 @@ async def test_before_the_setup_is_finished_nobody_signs_in(
 ) -> None:
     await sql("UPDATE owner SET setup_finished_at = NULL" if unfinished else "DELETE FROM owner")
     assert await sign_in(Browser(app), phone.code()) == NO
-    assert await reasons(sql) == ["setup_not_finished"]
+    assert await reasons(sql) == {"setup_not_finished": 1}
 
 
 @pytest.mark.parametrize("missing", ["email", "password", "code"])
@@ -96,7 +94,7 @@ async def test_one_part_alone_is_never_enough_and_nothing_is_checked(
         422,
         {"code": "validation_failed", "fields": [{"loc": ["body", missing], "type": "missing"}]},
     )
-    assert calculations == [] and await reasons(sql) == []
+    assert calculations == [] and await reasons(sql) == {}
 
 
 @pytest.mark.parametrize(
@@ -115,7 +113,7 @@ async def test_wrong_input_is_refused_before_anything_is_calculated(
     fields = {"email": EMAIL, "password": PASSWORD, "code": phone.code()} | {field: typed}
     answer = await Browser(app).post("/auth/password", fields)
     assert (answer.status_code, answer.json()["code"]) == (422, "validation_failed")
-    assert calculations == [] and await reasons(sql) == []
+    assert calculations == [] and await reasons(sql) == {}
 
 
 async def test_a_code_works_only_once_and_then_the_next_one(app: FastAPI, phone: Phone, clock: Clock) -> None:
@@ -219,7 +217,7 @@ async def test_the_same_code_five_times_at_once_lets_only_one_in(
     code = phone.code()
     answers = await at_the_same_moment(migrator, *(sign_in(Browser(app), code) for _ in range(5)))
     assert answers.count(DONE) == 1 and answers.count(NO) == 4
-    assert sorted(await reasons(sql), key=str) == [None, *["used_code"] * 4]
+    assert await reasons(sql) == {None: 1, "used_code": 4}
     assert len(await sql("SELECT * FROM session")) == 1
 
 
@@ -245,7 +243,7 @@ async def test_the_old_password_is_worth_nothing_as_soon_as_a_new_one_is_saved(
 
     monkeypatch.setattr(app.state.passwords, "fits", fits_and_then_it_is_changed)
     assert await sign_in(Browser(app), phone.code()) == NO
-    assert await reasons(sql) == ["wrong_password"]
+    assert await reasons(sql) == {"wrong_password": 1}
     assert await sql("SELECT * FROM session") == []
 
 

@@ -322,11 +322,11 @@ def next_lock(locks_before: int) -> timedelta:
 **Consumes:** `VisitorIp`
 **Produces:** the tables of section 3; the function `delete_old_rows()`; `count_attempt(session: AsyncSession, ip: str | None, method: AuthMethod, result: str, reason: StrEnum | None) -> None` (one more in the row of this quarter of an hour)
 
-- [ ] **Step 1: Tests first, the rights.** `SERVER_MAY` with section 3. With the server's role: `DELETE` on each table is refused, and so is a change of anything but `tries` in `login_attempt`. `delete_old_rows()` works for it, and not for any other role.
-- [ ] **Step 2: Tests first, what goes.** 91 days and 89 days, for `login_attempt` and for sessions. 3 days and 1 day for the two others. **With the server's role:** it sets `revoked_at` of a session of today back by 100 days and calls the function. The session is still there. A row that somebody holds right now is left for the next night. The log stays as it is.
-- [ ] **Step 3: Tests first, the migration.** Three old rows of the same quarter of an hour and kind become one with `tries` 3. Going back and forward again works.
-- [ ] **Step 4: Tests first, counting.** The same try twice in a quarter of an hour: one row, 2. Another address, another quarter, another reason: a new row. A try at 23:50 and one at 00:10 in Colombo: two rows, each on its own day. For every time zone that Python knows, each midnight of the next year is a border. The joint row without an address is one row too.
-- [ ] **Step 5:** Write it. All tests of signing in pass with the new form. Commit.
+- [x] **Step 1: Tests first, the rights.** `SERVER_MAY` with section 3. With the server's role: `DELETE` on each table is refused, and so is a change of anything but `tries` in `login_attempt`. `delete_old_rows()` works for it, and not for any other role.
+- [x] **Step 2: Tests first, what goes.** 91 days and 89 days, for `login_attempt` and for sessions. 3 days and 1 day for the two others. **With the server's role:** it sets `revoked_at` of a session of today back by 100 days and calls the function. The session is still there. A row that somebody holds right now is left for the next night. The log stays as it is.
+- [x] **Step 3: Tests first, the migration.** Three old rows of the same quarter of an hour and kind become one with `tries` 3. Going back and forward again works.
+- [x] **Step 4: Tests first, counting.** The same try twice in a quarter of an hour: one row, 2. Another address, another quarter, another reason: a new row. A try at 23:50 and one at 00:10 in Colombo: two rows, each on its own day. For every time zone that Python knows, each midnight of the next year is a border. The joint row without an address is one row too.
+- [x] **Step 5:** Write it. All tests of signing in pass with the new form. Commit.
 
 ### Task 5: The address in the log, in the sessions and in the search
 

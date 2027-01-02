@@ -61,6 +61,8 @@ class OwnerSession(Base):
     expires_at: Mapped[datetime]
     last_active_at: Mapped[datetime] = mapped_column(server_default=func.now())
     revoked_at: Mapped[datetime | None]
+    # Where it began, in the form of `enclave.ip`. Empty for a session from before feature 6
+    ip: Mapped[str | None]
 
 
 class SignedOut(Denied):

@@ -67,9 +67,9 @@ async def counted(sql: Sql) -> tuple[int, bool]:
     return wrong_codes, must_change
 
 
-async def reasons(sql: Sql) -> list[str | None]:
-    """Why each try was refused, the oldest first. None: it was not."""
-    return [row[0] for row in await sql("SELECT reason FROM login_attempt ORDER BY created_at")]
+async def reasons(sql: Sql) -> dict[str | None, int]:
+    """How many tries were refused for which reason. None: they were not."""
+    return dict(await sql("SELECT reason, sum(tries) FROM login_attempt GROUP BY reason"))
 
 
 async def at_the_same_moment[T](

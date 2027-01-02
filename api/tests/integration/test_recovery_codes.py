@@ -48,10 +48,11 @@ async def test_each_code_works_once_and_then_it_counts_like_a_wrong_one(
     assert await recover(Browser(app), recovery_codes[1]) == in_with(8)
     assert await counted(sql) == (0, False)
     assert await is_in(browser)
-    assert await sql("SELECT method, result, reason FROM login_attempt ORDER BY created_at") == [
-        ("recovery_code", "signed_in", None),
-        ("recovery_code", "refused", "used_code"),
-        ("recovery_code", "signed_in", None),
+    assert await sql(
+        "SELECT method, result, reason, sum(tries) FROM login_attempt GROUP BY 1, 2, 3 ORDER BY 2"
+    ) == [
+        ("recovery_code", "refused", "used_code", 1),
+        ("recovery_code", "signed_in", None, 2),
     ]
 
 
@@ -76,7 +77,7 @@ async def test_it_needs_the_right_email_and_password_and_is_not_used_up_without_
     code = recovery_codes[0]
     assert await recover(Browser(app), code, password="another password") == NO
     assert await recover(Browser(app), code, email="ben@example.com") == NO
-    assert await reasons(sql) == ["wrong_password", "wrong_email"]
+    assert await reasons(sql) == {"wrong_password": 1, "wrong_email": 1}
     assert await counted(sql) == (0, False)
     assert await recover(Browser(app), code) == in_with(9)
 
@@ -92,7 +93,7 @@ async def test_wrong_codes_of_both_kinds_are_counted_together(
     assert await recover(Browser(app), recovery_codes[0]) == NO
     assert await counted(sql) == (3, True)
     assert await is_signed_out(browser)
-    assert await reasons(sql) == [None, "wrong_code", "wrong_code", "used_code"]
+    assert await reasons(sql) == {None: 1, "wrong_code": 2, "used_code": 1}
     assert await recover(browser, recovery_codes[1]) == in_with(8, "new_password")
 
 
@@ -103,7 +104,7 @@ async def test_the_same_code_five_times_at_once_lets_only_one_in(
         migrator, *(recover(Browser(app), recovery_codes[0]) for _ in range(5))
     )
     assert answers.count(in_with(9)) == 1 and answers.count(NO) == 4
-    assert sorted(await reasons(sql), key=str) == [None, *["used_code"] * 4]
+    assert await reasons(sql) == {None: 1, "used_code": 4}
     assert await sql("SELECT count(*) FROM recovery_code WHERE used_at IS NOT NULL") == [(1,)]
 
 
@@ -138,7 +139,7 @@ async def test_before_the_setup_is_finished_it_does_not_work(
 ) -> None:
     await sql("UPDATE owner SET setup_finished_at = NULL")
     assert await recover(Browser(app), recovery_codes[0]) == NO
-    assert await reasons(sql) == ["setup_not_finished"]
+    assert await reasons(sql) == {"setup_not_finished": 1}
 
 
 @pytest.mark.parametrize(
@@ -163,7 +164,7 @@ async def test_wrong_input_is_refused_before_anything_is_calculated(
     answer = await Browser(app).post("/auth/recovery-code", fields)
     assert (answer.status_code, answer.json()["code"]) == (422, "validation_failed")
     assert answer.json()["fields"][0]["loc"] == ["body", *changed]
-    assert calculations == [] and await reasons(sql) == []
+    assert calculations == [] and await reasons(sql) == {}
 
 
 async def test_no_code_gets_into_the_log(

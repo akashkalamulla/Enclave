@@ -226,7 +226,7 @@ class Owner:
 
 async def look_yourself(report: Report) -> None:
     report.step(f'Now you: look into the test database "{database.NAME}" yourself.')
-    report.say(f'{TEST_DATABASE} "SELECT created_at, method, result, reason FROM login_attempt ORDER BY 1"')
+    report.say(f'{TEST_DATABASE} "SELECT starts_at, ip, result, reason, tries FROM login_attempt ORDER BY 1"')
     report.say("  Every try has left a trace, also the refused ones, with the real reason.")
     report.say(f'{TEST_DATABASE} "SELECT password_hash, totp_secret_enc FROM owner"')
     report.say("  Your test password and the key of your app: nobody can read them.")
