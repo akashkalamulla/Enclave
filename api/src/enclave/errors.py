@@ -17,8 +17,8 @@ _log = structlog.get_logger()
 
 _CODES = {404: "not_found", 405: "method_not_allowed"}
 
-# It catches every bug, so it is part of every traceback and never the place of the bug
-_CATCHER = "enclave.middleware"
+# They stand around every request, so they are part of every traceback and never the place of the bug
+_LAYERS = ("enclave.middleware", "enclave.body_limit")
 
 
 class Refused(Exception):
@@ -89,7 +89,7 @@ def _spot(exc: BaseException) -> tuple[str, int | None]:
     ]
     if not spots:
         return "unknown", None
-    own = [spot for spot in spots if spot[0].startswith("enclave.") and spot[0] != _CATCHER]
+    own = [spot for spot in spots if spot[0].startswith("enclave.") and spot[0] not in _LAYERS]
     module, function, line = (own or spots)[-1]
     return f"{module}:{function}", line
 

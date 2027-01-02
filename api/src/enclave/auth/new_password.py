@@ -25,7 +25,7 @@ class NewPasswordBody(Input):
     new_password: NewPassword
 
 
-@router.put("/security/password", responses=may_answer(400, 401, 403, 422, 503))
+@router.put("/security/password", responses=may_answer(400, 401, 403, 413, 422, 503))
 async def set_new_password(
     body: NewPasswordBody,
     visitor: ChoosingPassword,

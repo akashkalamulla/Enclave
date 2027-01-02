@@ -312,8 +312,8 @@ def next_lock(locks_before: int) -> timedelta:
 
 **Produces:** `BodyLimit` (a layer inside `AnswerMiddleware`), `MOST_BYTES = 64 * 1024`, 413 `too_large`
 
-- [ ] **Step 1: Tests first.** Exactly 65,536 bytes get in, one more is 413, both with and without a stated size. A size of 10 and a body of 1 MB: 413. A stated size of 50 MB: refused before the first byte is read. Without a stated size, the app never asks for more after the limit. Every route, also one that does not exist and one without a body: no error 500. The answer has our headers and our shape, and our log has no bug.
-- [ ] **Step 2:** Write it, see them pass, commit.
+- [x] **Step 1: Tests first.** Exactly 65,536 bytes get in, one more is 413, both with and without a stated size. A size of 10 and a body of 1 MB: 413. A stated size of 50 MB: refused before the first byte is read. Without a stated size, the app never asks for more after the limit. Every route, also one that does not exist and one without a body: no error 500. The answer has our headers and our shape, and our log has no bug.
+- [x] **Step 2:** Write it, see them pass, commit.
 
 ### Task 4: The tables, and the function that deletes
 

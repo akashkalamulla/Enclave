@@ -80,7 +80,7 @@ class TypedCode:
     use_up: ReturningUpdate[tuple[UUID]]
 
 
-@router.post("/auth/password", responses=may_answer(401, 422, 503))
+@router.post("/auth/password", responses=may_answer(401, 413, 422, 503))
 async def sign_in_with_app(
     body: WithApp, parts: ServerParts, session: DbSession, response: Response
 ) -> SignedInBody:
@@ -99,7 +99,7 @@ async def sign_in_with_app(
     return SignedInBody(next=next_step)
 
 
-@router.post("/auth/recovery-code", responses=may_answer(401, 422, 503))
+@router.post("/auth/recovery-code", responses=may_answer(401, 413, 422, 503))
 async def sign_in_with_recovery_code(
     body: WithRecoveryCode, parts: ServerParts, session: DbSession, response: Response
 ) -> RecoveredBody:

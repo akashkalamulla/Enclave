@@ -59,3 +59,9 @@ def test_everything_that_somebody_types_has_a_longest_length() -> None:
             fixed = "enum" in text or "const" in text or text.get("format") in short_anyway
             assert fixed or "maxLength" in text, f"{place} can be as long as somebody likes"
     assert "POST /api/v1/setup.password" in found
+
+
+def test_a_route_that_takes_a_body_also_says_that_it_can_be_too_long() -> None:
+    for name, route in ROUTES.items():
+        if "requestBody" in route:
+            assert "413" in route["responses"], name

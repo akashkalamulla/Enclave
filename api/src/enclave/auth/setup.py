@@ -57,7 +57,7 @@ async def setup_state(parts: ServerParts) -> SetupState:
     return SetupState(open=await _is_open(parts))
 
 
-@router.post("/setup", status_code=201, responses=may_answer(409, 422, 503))
+@router.post("/setup", status_code=201, responses=may_answer(409, 413, 422, 503))
 async def start_setup(body: NewOwner, parts: ServerParts, session: DbSession, response: Response) -> None:
     """Make the owner. Started again before the first code, it replaces the unfinished one."""
     # Only to save the slow calculation. The command below is the one that decides
@@ -106,7 +106,7 @@ async def new_app(visitor: SettingUp, parts: ServerParts, session: DbSession) ->
     return NewApp(address=totp.setup_address(key, email), key=key)
 
 
-@router.post("/security/totp/confirm", responses=may_answer(400, 401, 403, 422, 503))
+@router.post("/security/totp/confirm", responses=may_answer(400, 401, 403, 413, 422, 503))
 async def confirm_app(
     body: FirstCode, visitor: SettingUp, parts: ServerParts, session: DbSession, response: Response
 ) -> RecoveryCodes:

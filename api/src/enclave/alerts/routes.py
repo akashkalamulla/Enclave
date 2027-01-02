@@ -47,7 +47,7 @@ class Seen(Input):
     up_to: int = Field(ge=0, lt=2**63)
 
 
-@router.put("/alerts/seen", status_code=204, responses=may_answer(401, 403, 422))
+@router.put("/alerts/seen", status_code=204, responses=may_answer(401, 403, 413, 422))
 async def note_seen(seen: Seen, visitor: SignedIn, session: DbSession) -> None:
     """The owner has seen all alerts up to this number, on every device. It never goes back."""
     # Not past the newest entry. Otherwise somebody could hide the alerts that are still to come
