@@ -16,6 +16,8 @@ LOCKS = (timedelta(minutes=15), timedelta(hours=1), timedelta(hours=24))
 MOST_WRONG_CODES = 10
 # An address that was quiet for so long begins at zero. And for so long, a wrong code counts
 FORGOTTEN_AFTER = timedelta(hours=24)
+# So many addresses in 24 hours have entries of their own in the log. All others share one
+PLACES = 20
 
 
 # One address

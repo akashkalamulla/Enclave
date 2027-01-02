@@ -106,9 +106,10 @@ async def test_the_check_names_the_first_number_that_does_not_fit(
 async def test_a_changed_entry_with_a_new_hash_is_noticed_one_later(
     changed: int, first_break: int, log: list[Entry], browser: Browser, sql: Sql
 ) -> None:
-    new_hash = hash_of(replace(log[changed - 1], result="blocked"))
+    # A word that no entry has, so it is always a change
+    new_hash = hash_of(replace(log[changed - 1], result="nonsense"))
     await sql(
-        "UPDATE audit_event SET result = 'blocked', hash = :new_hash WHERE seq = :changed",
+        "UPDATE audit_event SET result = 'nonsense', hash = :new_hash WHERE seq = :changed",
         new_hash=new_hash,
         changed=changed,
     )
@@ -219,22 +220,37 @@ async def test_the_normal_page_has_fifty(log: list[Entry], browser: Browser, mig
 @pytest.mark.parametrize(
     ("group", "kinds"),
     [
-        ("sign_ins", {"signed_in", "recovery_code_used", "sign_in_refused", "tripwire_fired", "signed_out"}),
+        (
+            "sign_ins",
+            {
+                "signed_in",
+                "recovery_code_used",
+                "sign_in_refused",
+                "tripwire_fired",
+                "app_codes_closed",
+                "address_locked",
+                "address_blocked",
+                "many_addresses",
+                "signed_out",
+            },
+        ),
         (
             "keys_settings",
             {"setup_started", "authenticator_added", "password_changed", "test_alert", "job_failed"},
         ),
-        ("blocked", {"tripwire_fired"}),
+        ("blocked", {"tripwire_fired", "app_codes_closed", "address_locked", "address_blocked"}),
     ],
 )
 async def test_a_tab_shows_only_its_kinds(
-    group: str, kinds: set[str], log: list[Entry], browser: Browser
+    group: str, kinds: set[str], log: list[Entry], browser: Browser, migrator: AsyncEngine
 ) -> None:
+    await _forget(migrator)
+    log = await fill(migrator, len(Kind))
     wanted = [entry.seq for entry in reversed(log) if entry.kind in kinds]
     body = await page(browser, group=group)
-    assert numbers(body) == wanted and wanted
+    assert numbers(body) == wanted and len(wanted) == len(kinds)
     # The number beside it is always the whole log
-    assert body["total"] == 9
+    assert body["total"] == len(Kind)
     since = log[3].at
     later = [entry.seq for entry in reversed(log) if entry.kind in kinds and entry.at >= since]
     assert numbers(await page(browser, group=group, since=since.isoformat())) == later

@@ -13,14 +13,20 @@ NOW = datetime(2027, 1, 1, 12, tzinfo=UTC)
 MINUTE = timedelta(minutes=1)
 NEXT_YEAR = NOW + timedelta(days=365)
 
-WRONG, RIGHT = "wrong_password", "wrong_code"
+WRONG, RIGHT, NOT_LOOKED_AT = "wrong_password", "wrong_code", "app_codes_closed"
+# The fifth try, with the right password
+RIGHT_AND_LOCKED = "address_locked with the right password"
 
 
 def told(seq: int, what: str, at: datetime = NOW) -> Told:
     """`what` is a kind, or for a wrong sign-in the reason."""
-    if what in set(Kind):
-        return Told(seq, what, at, {})
-    return Told(seq, Kind.SIGN_IN_REFUSED, at, {"reason": what})
+    kind, details = Kind.SIGN_IN_REFUSED, {"reason": what}
+    # One word is a kind and also a reason. So only its class says what is meant
+    if isinstance(what, Kind):
+        kind, details = what, {}
+    elif what == RIGHT_AND_LOCKED:
+        kind, details = Kind.ADDRESS_LOCKED, {"reason": RIGHT}
+    return Told(seq, kind, at, ip=None, details=details)
 
 
 def new(seq: int, what: str, at: datetime = NOW) -> Waiting:
@@ -63,19 +69,34 @@ def test_after_a_try_it_waits_for_the_next_one() -> None:
     assert numbers(due(tried(1, Kind.SIGNED_IN, NOW + MINUTE), new(2, Kind.SIGNED_IN))) == [[2]]
 
 
-def test_the_tripwire_comes_first() -> None:
-    letters = due(new(1, WRONG), new(2, Kind.SIGNED_IN), new(3, Kind.TRIPWIRE_FIRED), new(4, RIGHT))
-    assert numbers(letters) == [[3], [1], [2], [4]]
+def test_the_tripwire_comes_first_and_then_the_limit_for_the_account() -> None:
+    letters = due(
+        new(1, WRONG),
+        new(2, Kind.SIGNED_IN),
+        new(3, Kind.APP_CODES_CLOSED),
+        new(4, Kind.TRIPWIRE_FIRED),
+        new(5, RIGHT),
+        new(6, Kind.MANY_ADDRESSES),
+        new(7, Kind.ADDRESS_LOCKED),
+    )
+    assert numbers(letters) == [[4], [3], [1], [2], [5], [6], [7]]
 
 
 # Wrong sign-ins are collected
 
 
-@pytest.mark.parametrize("reason", [WRONG, RIGHT])
-def test_the_first_wrong_sign_in_goes_out_at_once_and_the_next_ones_are_collected(reason: str) -> None:
-    kind = Collected.PASSWORD_RIGHT if reason == RIGHT else Collected.PASSWORD_WRONG
-    assert numbers(due(new(1, reason))) == [[1]]
-    ten = [new(seq, reason, NOW + seq * MINUTE) for seq in range(2, 12)]
+@pytest.mark.parametrize(
+    ("what", "kind"),
+    [
+        (WRONG, Collected.OTHER_SIGN_INS),
+        (RIGHT, Collected.RIGHT_PASSWORD),
+        (Kind.ADDRESS_LOCKED, Collected.LOCKS),
+        (Kind.ADDRESS_BLOCKED, Collected.LOCKS),
+    ],
+)
+def test_the_first_one_goes_out_at_once_and_the_next_ones_are_collected(what: str, kind: Collected) -> None:
+    assert numbers(due(new(1, what))) == [[1]]
+    ten = [new(seq, what, NOW + seq * MINUTE) for seq in range(2, 12)]
     last = {kind: [NOW]}
     assert due(*ten, delivered=last, now=NOW + 14.99 * MINUTE) == []
     (letter,) = due(*ten, delivered=last, now=NOW + 15 * MINUTE)
@@ -84,19 +105,39 @@ def test_the_first_wrong_sign_in_goes_out_at_once_and_the_next_ones_are_collecte
 
 def test_the_first_try_with_the_right_password_does_not_wait_behind_wrong_ones() -> None:
     wrong = [new(seq, WRONG) for seq in range(2, 6)]
-    last = {Collected.PASSWORD_WRONG: [NOW - MINUTE]}
+    last = {Collected.OTHER_SIGN_INS: [NOW - MINUTE]}
     assert numbers(due(*wrong, new(6, RIGHT), delivered=last)) == [[6]]
     # And then it has 15 minutes of its own
-    both = last | {Collected.PASSWORD_RIGHT: [NOW]}
+    both = last | {Collected.RIGHT_PASSWORD: [NOW]}
     waiting = [*wrong, new(7, RIGHT), new(8, "used_code")]
     assert due(*waiting, delivered=both) == []
     assert numbers(due(*waiting, delivered=both, now=NOW + 14 * MINUTE)) == [[2, 3, 4, 5]]
     assert numbers(due(*waiting, delivered=both, now=NOW + 15 * MINUTE)) == [[2, 3, 4, 5], [7, 8]]
 
 
-def test_the_tripwire_waits_for_nobody() -> None:
-    last = {Collected.PASSWORD_WRONG: [NOW], Collected.PASSWORD_RIGHT: [NOW]}
-    waiting = [new(2, WRONG), new(3, RIGHT), new(4, Kind.TRIPWIRE_FIRED), new(5, WRONG)]
+def test_locks_have_15_minutes_of_their_own() -> None:
+    wrong = {Collected.OTHER_SIGN_INS: [NOW - MINUTE]}
+    locks = [new(2, Kind.ADDRESS_LOCKED), new(4, Kind.ADDRESS_BLOCKED), new(5, Kind.ADDRESS_LOCKED)]
+    # They wait for no wrong password, and no wrong password waits for them
+    assert numbers(due(new(1, WRONG), *locks, delivered=wrong)) == [[2, 4, 5]]
+    assert numbers(due(new(1, WRONG), *locks, delivered={Collected.LOCKS: [NOW]})) == [[1]]
+
+
+def test_a_lock_never_hides_a_try_with_the_right_password() -> None:
+    """Otherwise it could wait 15 minutes, because somebody else was locked just before."""
+    waiting = [new(1, Kind.ADDRESS_LOCKED), new(2, RIGHT_AND_LOCKED), new(3, RIGHT)]
+    assert numbers(due(*waiting, delivered={Collected.LOCKS: [NOW]})) == [[2, 3]]
+
+
+def test_after_the_limit_the_right_password_goes_with_the_wrong_ones() -> None:
+    """Otherwise a thief could send an email of its own every 15 minutes, for days."""
+    assert numbers(due(new(1, WRONG), new(2, NOT_LOOKED_AT), new(3, RIGHT))) == [[1, 2], [3]]
+
+
+@pytest.mark.parametrize("kind", [Kind.TRIPWIRE_FIRED, Kind.APP_CODES_CLOSED, Kind.MANY_ADDRESSES])
+def test_these_wait_for_nobody(kind: str) -> None:
+    last = {group: [NOW] for group in Collected}
+    waiting = [new(2, WRONG), new(3, RIGHT), new(4, kind), new(5, Kind.ADDRESS_LOCKED)]
     assert numbers(due(*waiting, delivered=last)) == [[4]]
 
 
@@ -140,7 +181,7 @@ def test_an_email_of_its_own_may_go_out_as_soon_as_it_has_happened() -> None:
 
 
 def test_collected_ones_may_go_out_when_the_15_minutes_are_over() -> None:
-    last = {Collected.PASSWORD_WRONG: [NOW - 200 * MINUTE, NOW - 20 * MINUTE]}
+    last = {Collected.OTHER_SIGN_INS: [NOW - 200 * MINUTE, NOW - 20 * MINUTE]}
     (soon_after,) = due(new(2, WRONG, NOW - 18 * MINUTE), new(3, WRONG), delivered=last)
     assert soon_after.since == NOW - 5 * MINUTE
     (long_after,) = due(new(2, WRONG, NOW - 3 * MINUTE), new(3, WRONG), delivered=last)
@@ -156,11 +197,11 @@ def test_a_next_try_next_year_holds_nothing_back(what: str) -> None:
 
 
 def test_an_email_that_was_delivered_next_year_holds_nothing_back() -> None:
-    last = {Collected.PASSWORD_WRONG: [NEXT_YEAR]}
+    last = {Collected.OTHER_SIGN_INS: [NEXT_YEAR]}
     (letter,) = due(new(2, WRONG, NOW - MINUTE), delivered=last)
     assert letter.since == NOW - MINUTE
     # But it does not hide a true one
-    last = {Collected.PASSWORD_WRONG: [NOW - MINUTE, NEXT_YEAR]}
+    last = {Collected.OTHER_SIGN_INS: [NOW - MINUTE, NEXT_YEAR]}
     assert due(new(2, WRONG), delivered=last) == []
 
 
@@ -168,4 +209,4 @@ def test_a_clock_that_steps_back_a_little_makes_no_second_email() -> None:
     for step in (timedelta(seconds=2), MINUTE):
         earlier = NOW - step
         assert due(tried(1, WRONG, NOW + 15 * MINUTE), new(2, WRONG), now=earlier) == []
-        assert due(new(2, WRONG), delivered={Collected.PASSWORD_WRONG: [NOW]}, now=earlier) == []
+        assert due(new(2, WRONG), delivered={Collected.OTHER_SIGN_INS: [NOW]}, now=earlier) == []

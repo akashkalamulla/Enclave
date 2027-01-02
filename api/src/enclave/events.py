@@ -83,6 +83,13 @@ class Kind(StrEnum):
     RECOVERY_CODE_USED = "recovery_code_used", Group.SIGN_INS, Result.ALLOWED, Tell.ALWAYS
     SIGN_IN_REFUSED = "sign_in_refused", Group.SIGN_INS, Result.FAILED, Switch.SIGN_IN_FAILED
     TRIPWIRE_FIRED = "tripwire_fired", Group.SIGN_INS, Result.BLOCKED, Tell.ALWAYS
+    # Too many wrong codes with the right password. Now codes from the app are refused, also the right ones
+    APP_CODES_CLOSED = "app_codes_closed", Group.SIGN_INS, Result.BLOCKED, Tell.ALWAYS
+    ADDRESS_LOCKED = "address_locked", Group.SIGN_INS, Result.BLOCKED, Switch.SIGN_IN_FAILED
+    # It has tried again, although it is locked
+    ADDRESS_BLOCKED = "address_blocked", Group.SIGN_INS, Result.BLOCKED, Switch.SIGN_IN_FAILED
+    # One entry for all addresses that have no place of their own in the log
+    MANY_ADDRESSES = "many_addresses", Group.SIGN_INS, Result.FAILED, Switch.SIGN_IN_FAILED
     SIGNED_OUT = "signed_out", Group.SIGN_INS, Result.OK, Tell.NEVER
     TEST_ALERT = "test_alert", Group.KEYS_SETTINGS, Result.OK, Tell.ALWAYS
     JOB_FAILED = "job_failed", Group.KEYS_SETTINGS, Result.FAILED, Tell.ALWAYS

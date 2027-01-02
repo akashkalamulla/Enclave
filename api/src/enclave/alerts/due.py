@@ -11,8 +11,10 @@ from enclave.waits import is_ahead
 
 # After the first try, the second, and so on
 WAITS = [timedelta(minutes=minutes) for minutes in (1, 2, 5, 10, 15)]
-# Between two emails about wrong sign-ins of the same kind
+# Between two emails about the same group of tries
 PAUSE = timedelta(minutes=15)
+# These go out before everything else
+FIRST: dict[str, int] = {Kind.TRIPWIRE_FIRED: 1, Kind.APP_CODES_CLOSED: 2}
 
 
 @dataclass(frozen=True)
@@ -41,26 +43,26 @@ def due_letters(
 ) -> list[Due]:
     """Which emails may go out now, the most important one first.
 
-    Of each kind, `waiting` has the oldest first. `delivered` has the times of the last emails about wrong
-    sign-ins.
+    Of each group, `waiting` has the oldest first. `delivered` has the times of the last emails about each
+    group of tries.
 
-    Wrong sign-ins of the same kind share one email. They wait until the last one is 15 minutes old,
-    and as long as another one of them is on its way: each try is written down before the sending.
+    Tries of the same group share one email. They wait until the last one is 15 minutes old,
+    and as long as another one of them is on its way: each sending is written down before it begins.
     """
     due, groups = [], defaultdict[Collected, list[Waiting]](list)
     for one in waiting:
-        if kind := collected_as(one.told):
-            groups[kind].append(one)
+        if group := collected_as(one.told):
+            groups[group].append(one)
         elif not _tried_just_now(one, now):
             due.append(_letter([one], since=one.told.at))
-    for kind, group in groups.items():
-        pauses = [at + PAUSE for at in delivered.get(kind, ())]
-        tried = any(_tried_just_now(one, now) for one in group)
+    for group, members in groups.items():
+        pauses = [at + PAUSE for at in delivered.get(group, ())]
+        tried = any(_tried_just_now(one, now) for one in members)
         too_soon = any(is_ahead(end, PAUSE, now) for end in pauses)
         if not (tried or too_soon):
             over = [end for end in pauses if end <= now]
-            due.append(_letter(group, since=max([group[0].told.at, *over])))
-    return sorted(due, key=lambda one: (one.told[0].kind != Kind.TRIPWIRE_FIRED, one.told[0].seq))
+            due.append(_letter(members, since=max([members[0].told.at, *over])))
+    return sorted(due, key=lambda one: (FIRST.get(one.told[0].kind, 3), one.told[0].seq))
 
 
 def _tried_just_now(one: Waiting, now: datetime) -> bool:
