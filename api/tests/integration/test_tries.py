@@ -12,7 +12,7 @@ from fakes.passwords import Held
 from fakes.phone import Clock, Phone
 from fastapi import FastAPI
 from helpers import EMAIL, PASSWORD, Sql, free_places
-from signing_in import BUSY, DONE, NO, Answer, is_in, is_locked, no, sign_in, tries_left
+from signing_in import BUSY, DONE, NEW_PASSWORD, NO, Answer, is_in, is_locked, no, sign_in, tries_left
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -93,6 +93,13 @@ async def test_a_right_try_begins_the_count_again_also_as_number_five(app: FastA
     assert await sign_in(Browser(app, HERE), phone.code()) == DONE
     assert await tries_left(app, HERE) == 5
     assert await guess(app) == no(4)
+
+
+async def test_the_brake_of_the_emails_works_from_one_device(app: FastAPI, phone: Phone) -> None:
+    """Three wrong codes on purpose, and then a right one. An email tells the owner to do that (D38)."""
+    for left in (4, 3, 2):
+        assert await sign_in(Browser(app, HERE), phone.wrong_code()) == no(left)
+    assert await sign_in(Browser(app, HERE), phone.code()) == NEW_PASSWORD
 
 
 async def test_who_tries_while_it_is_locked_makes_the_lock_no_longer(app: FastAPI, sql: Sql) -> None:

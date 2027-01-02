@@ -41,8 +41,7 @@ EVERY_MOMENT = [
 ]
 
 APP, PAPER = AuthMethod.APP_CODE, AuthMethod.RECOVERY_CODE
-# Nobody looked at the code, because codes from the app were refused
-NOT_LOOKED_AT = "app_codes_closed"
+NOT_LOOKED_AT = Mistake.APP_CODES_CLOSED
 STRANGER = "203.0.113.7"
 
 
@@ -90,7 +89,7 @@ def every_kind_that_is_told() -> Iterator[Told]:
     """One good entry of each kind, and for a wrong sign-in each reason with each method."""
     for kind in Kind:
         if kind in (Kind.SIGN_IN_REFUSED, Kind.ADDRESS_LOCKED):
-            for reason, method in product([*Mistake, NOT_LOOKED_AT], AuthMethod):
+            for reason, method in product(Mistake, AuthMethod):
                 minutes = 60 if kind is Kind.ADDRESS_LOCKED else None
                 yield refused(reason, method=method, ip=STRANGER, locked_minutes=minutes)
         elif kind is Kind.JOB_FAILED:
@@ -315,7 +314,7 @@ def test_each_kind_has_its_own_text() -> None:
 @pytest.mark.parametrize("locked_minutes", [None, 15])
 @pytest.mark.parametrize("method", [APP, PAPER])
 def test_each_mistake_has_its_own_sentence(method: AuthMethod, locked_minutes: int | None) -> None:
-    reasons = [*Mistake, NOT_LOOKED_AT, "from_a_later_version"]
+    reasons = [*Mistake, "from_a_later_version"]
     texts = {letter(refused(one, method=method, locked_minutes=locked_minutes)).text for one in reasons}
     assert len(texts) == len(reasons)
 

@@ -95,6 +95,15 @@ async def counted(sql: Sql) -> tuple[int, bool]:
     return wrong_codes, must_change
 
 
+async def wrong_codes_before(sql: Sql, *hours_ago: float) -> None:
+    """So many wrong codes have come with the right password already, the oldest one first."""
+    await sql(
+        "UPDATE owner SET wrong_code_times = ARRAY(SELECT now() - make_interval(secs => 3600 * hours)"
+        " FROM unnest(CAST(:hours_ago AS double precision[])) AS hours)",
+        hours_ago=hours_ago,
+    )
+
+
 async def reasons(sql: Sql) -> dict[str | None, int]:
     """How many tries were refused for which reason. None: they were not."""
     return dict(await sql("SELECT reason, sum(tries) FROM login_attempt GROUP BY reason"))

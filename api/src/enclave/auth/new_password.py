@@ -46,7 +46,7 @@ async def set_new_password(
     changed = await session.scalar(
         update(Owner)
         .where(Owner.must_change_password, Owner.password_hash == owner.password_hash)
-        .values(password_hash=new_hash, must_change_password=false(), wrong_codes=0)
+        .values(password_hash=new_hash, must_change_password=false(), wrong_codes=0, wrong_code_times=[])
         .returning(Owner.id)
     )
     await check_still_signed_in(session, visitor)

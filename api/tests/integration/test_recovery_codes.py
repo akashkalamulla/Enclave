@@ -17,6 +17,7 @@ from signing_in import (
     reasons,
     recover,
     sign_in,
+    wrong_codes_before,
 )
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -119,16 +120,9 @@ async def test_every_no_is_the_same_work(
     calculations: list[str],
     commands: list[str],
 ) -> None:
-    await recover(Browser(app), recovery_codes[0])
     work = []
-    for code, changed in (
-        (recovery_codes[1], {"email": "ben@example.com"}),
-        (recovery_codes[1], {"password": "another password"}),
-        ("0000-0000", {"password": "another password"}),
-        ("0000-0000", {}),
-        (recovery_codes[0], {}),
-        ("0000-0000", {}),
-    ):
+
+    async def refused(code: str, **changed: str) -> None:
         browser = Browser(app)
         if number_five:
             await one_try_left(sql, browser.ip)
@@ -137,6 +131,17 @@ async def test_every_no_is_the_same_work(
         answer = await recover(browser, code, **changed)
         assert is_locked(answer) if number_five else answer == NO
         work.append((list(calculations), list(commands)))
+
+    await recover(Browser(app), recovery_codes[0])
+    await refused(recovery_codes[1], email="ben@example.com")
+    await refused(recovery_codes[1], password="another password")
+    await refused("0000-0000", password="another password")
+    await refused("0000-0000")
+    await refused(recovery_codes[0])  # A used one
+    await refused("0000-0000")  # The third one in a row: here the tripwire fires
+    await wrong_codes_before(sql, *[1] * 9)
+    await refused("0000-0000")  # Number ten in a day: here the app closes
+    await refused("0000-0000")
     assert len(work[0][0]) == 2
     assert all(one == work[0] for one in work)
 

@@ -396,10 +396,10 @@ def next_lock(locks_before: int) -> timedelta:
 **Consumes:** `codes_closed_until`, `one_more_wrong_code`
 **Produces:** `Mistake.APP_CODES_CLOSED`
 
-- [ ] **Step 1: Tests first.** Ten wrong codes from ten addresses. Then a right code from the app: exactly the same "no" as a wrong one, after the same commands, and the code is not used up. A recovery code works. The new password opens it. Without a new password, it opens when the first is 24 hours old, for one more try.
-- [ ] **Step 2: Tests first, at the same moment.** Nine are counted, and five wrong ones arrive together: one of them is the tenth, and the other four are not looked at.
-- [ ] **Step 3: Tests first, the brake.** With closed codes, three refused codes fire the tripwire. And three wrong ones and then a right one from one address get in.
-- [ ] **Step 4:** Write it. The old test with 13 wrong codes gets fewer, because the limit now stops it. Commit.
+- [x] **Step 1: Tests first.** Ten wrong codes from ten addresses. Then a right code from the app: exactly the same "no" as a wrong one, after the same commands, and the code is not used up. A recovery code works. The new password opens it. Without a new password, it opens when the first is 24 hours old, for one more try.
+- [x] **Step 2: Tests first, at the same moment.** Nine are counted, and five wrong ones arrive together: one of them is the tenth, and the other four are not looked at.
+- [x] **Step 3: Tests first, the brake.** With closed codes, three refused codes fire the tripwire. And three wrong ones and then a right one from one address get in.
+- [x] **Step 4:** Write it. The old test with 13 wrong codes gets fewer, because the limit now stops it. Commit.
 
 ### Task 11: What strangers leave behind
 

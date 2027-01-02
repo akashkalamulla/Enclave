@@ -77,6 +77,7 @@ async def start_setup(
         "totp_secret_enc": null(),
         "totp_last_step": null(),
         "wrong_codes": 0,
+        "wrong_code_times": [],
     }
     made = await session.scalar(
         insert_or_replace(Owner)

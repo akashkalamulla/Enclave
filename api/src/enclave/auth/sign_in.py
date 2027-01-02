@@ -18,6 +18,7 @@ from sqlalchemy.sql.dml import ReturningUpdate
 
 from enclave.auth import totp
 from enclave.auth.fields import AppCode, Input, TypedEmail, TypedPassword
+from enclave.auth.limits import codes_closed_until, one_more_wrong_code
 from enclave.auth.parts import Parts, ServerParts
 from enclave.auth.passwords import Place
 from enclave.auth.recovery import RecoveryCode, RecoveryCodeText, codes_left
@@ -44,6 +45,12 @@ class Mistake(StrEnum):
     WRONG_PASSWORD = auto()
     WRONG_CODE = auto()
     USED_CODE = auto()
+    # Codes from the app are refused for now, also the right ones. Nobody has looked at this one
+    APP_CODES_CLOSED = auto()
+
+
+# They count for the tripwire, and for the limit of the whole account
+WITH_THE_RIGHT_PASSWORD = frozenset({Mistake.WRONG_CODE, Mistake.USED_CODE, Mistake.APP_CODES_CLOSED})
 
 
 class Credentials(Input):
@@ -196,24 +203,35 @@ async def _decide(
     # Every sign-in waits here for the one before it. So they count one after the other
     before = (
         await session.execute(
-            select(Owner.password_hash, Owner.wrong_codes, Owner.must_change_password).with_for_update()
+            select(
+                Owner.password_hash,
+                Owner.wrong_codes,
+                Owner.wrong_code_times,
+                Owner.must_change_password,
+                func.clock_timestamp().label("now"),
+            ).with_for_update()
         )
     ).one()
     if mistake is None and before.password_hash != owner.password_hash:
         # While we calculated, somebody has saved a new one
         mistake = Mistake.WRONG_PASSWORD
-    used_up = await session.scalar(code.use_up.where(literal(mistake is None)))
-    if mistake is None and used_up is None:
-        mistake = Mistake.USED_CODE if code.known else Mistake.WRONG_CODE
+    closed_until = codes_closed_until(before.wrong_code_times, before.now)
+    mistake = await _look_at_the_code(session, code, mistake, app_is_closed=closed_until is not None)
 
-    wrong_codes = before.wrong_codes
-    if mistake in (Mistake.WRONG_CODE, Mistake.USED_CODE):
+    wrong_codes, times = before.wrong_codes, before.wrong_code_times
+    if mistake in WITH_THE_RIGHT_PASSWORD:
         wrong_codes += 1
+        times = one_more_wrong_code(times, before.now)
     elif mistake is None and not before.must_change_password:
+        # The times stay. Otherwise a thief gets ten new tries each time the owner signs in
         wrong_codes = 0
     must_change = before.must_change_password or wrong_codes >= WRONG_CODES_UNTIL_THE_TRIPWIRE
     fires = must_change and not before.must_change_password
-    await session.execute(update(Owner).values(wrong_codes=wrong_codes, must_change_password=must_change))
+    await session.execute(
+        update(Owner).values(
+            wrong_codes=wrong_codes, wrong_code_times=times, must_change_password=must_change
+        )
+    )
     # Only at the moment when it fires. Later wrong codes must not end the session that sets the new password
     await end_all_sessions(session, only_if=fires)
     if mistake:
@@ -222,6 +240,19 @@ async def _decide(
     await forget_tries(session, ip)
     await count_attempt(session, ip, code.method, "signed_in", reason=None)
     return "new_password" if must_change else "done"
+
+
+async def _look_at_the_code(
+    session: AsyncSession, code: TypedCode, mistake: Mistake | None, *, app_is_closed: bool
+) -> Mistake | None:
+    """What is wrong with this try, after a look at its code? A good code is used up with that."""
+    if mistake is None and app_is_closed and code.method is AuthMethod.APP_CODE:
+        # Before the command that uses it up. So a right one still works after the new password
+        mistake = Mistake.APP_CODES_CLOSED
+    used_up = await session.scalar(code.use_up.where(literal(mistake is None)))
+    if mistake is None and used_up is None:
+        return Mistake.USED_CODE if code.known else Mistake.WRONG_CODE
+    return mistake
 
 
 async def _refuse(

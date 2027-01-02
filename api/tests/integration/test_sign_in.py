@@ -22,6 +22,7 @@ from signing_in import (
     one_try_left,
     reasons,
     sign_in,
+    wrong_codes_before,
 )
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -74,6 +75,11 @@ async def test_every_no_is_the_same_and_leaves_its_own_trace(
         await body(code=phone.wrong_code()),  # The third one in a row: the tripwire fires
     ]
     assert await counted(sql) == (3, True)
+    await wrong_codes_before(sql, *[1] * 9)
+    answers += [
+        await body(code=phone.wrong_code()),  # Number ten in a day: now the app is closed
+        await body(code=phone.code(later=30)),  # A right one
+    ]
     for answer in answers:
         came = (answer.status_code, answer.json())
         assert is_locked(came) if number_five else came == NO
@@ -85,7 +91,8 @@ async def test_every_no_is_the_same_and_leaves_its_own_trace(
         "used_code": 1,
         "wrong_email": 2,
         "wrong_password": 2,
-        "wrong_code": 2,
+        "wrong_code": 3,
+        "app_codes_closed": 1,
     }
 
 
@@ -204,13 +211,14 @@ async def test_after_it_the_old_password_opens_only_the_new_one_and_a_thief_can_
         await sign_in(Browser(app), phone.wrong_code())
     browser = Browser(app)
     assert await sign_in(browser, phone.next_code()) == NEW_PASSWORD
-    for _ in range(10):
+    # Not more: number ten would close the app, and then the right code of the owner is refused too
+    for _ in range(6):
         assert await sign_in(Browser(app), phone.wrong_code()) == NO
     answer = await browser.get("/sessions")
     assert (answer.status_code, answer.json()) == (403, {"code": "new_password_needed"})
     # Signing in alone does not end the alarm
     assert await sign_in(Browser(app), phone.next_code()) == NEW_PASSWORD
-    assert await counted(sql) == (13, True)
+    assert await counted(sql) == (9, True)
 
 
 # At the same moment
@@ -278,16 +286,9 @@ async def test_every_no_is_the_same_work(
 ) -> None:
     # The tripwire is always an alert, a wrong sign-in only with its switch
     await sql("UPDATE alert_rule SET enabled = :on", on=switch_on)
-    await sign_in(Browser(app), phone.code())
-    used, work = phone.code(), []
-    for code, changed in (
-        (phone.wrong_code(), {"email": "ben@example.com"}),
-        (phone.wrong_code(), {"password": "another password"}),
-        (phone.wrong_code(), {}),
-        (used, {}),
-        (phone.wrong_code(), {}),  # The third one in a row: here the tripwire fires
-        (phone.wrong_code(), {}),
-    ):
+    work = []
+
+    async def refused(code: str, **changed: str) -> None:
         browser = Browser(app)
         if number_five:
             await one_try_left(sql, browser.ip)
@@ -296,6 +297,18 @@ async def test_every_no_is_the_same_work(
         answer = await sign_in(browser, code, **changed)
         assert is_locked(answer) if number_five else answer == NO
         work.append((list(calculations), list(commands)))
+
+    await sign_in(Browser(app), phone.code())
+    await refused(phone.wrong_code(), email="ben@example.com")
+    await refused(phone.wrong_code(), password="another password")
+    await refused(phone.wrong_code())
+    await refused(phone.code())  # A used one
+    await refused(phone.wrong_code())  # The third one in a row: here the tripwire fires
+    await refused(phone.wrong_code())
+    await wrong_codes_before(sql, *[1] * 9)
+    await refused(phone.wrong_code())  # Number ten in a day: here the app closes
+    await refused(phone.next_code())  # A right one
+    await refused(phone.wrong_code())
     assert len(work[0][0]) == 1 and len(work[0][1]) >= 8
     for table in ("audit_event", "alert", "alert_delivery"):
         assert sum(f"INSERT INTO {table} " in command for command in work[0][1]) == 1
