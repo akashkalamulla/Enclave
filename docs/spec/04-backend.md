@@ -11,7 +11,7 @@ Items marked **(proposed)** were added in this spec so that every UI control has
 | API framework | **FastAPI** on **Uvicorn** (ASGI) | Async, typed, streaming and WebSockets built in, OpenAPI generated |
 | Validation and config | **Pydantic v2**, **pydantic-settings** | Strict request models; settings read from files, not code |
 | Database | **PostgreSQL 16+** via **SQLAlchemy 2.0 async** + **asyncpg**; **Alembic** migrations | Real async transactions, row locks, JSONB (replaces 9Drive's MySQL) |
-| Cache, rate limits, pub/sub | **Redis** (or Valkey) | Lockout counters, approval channels, job queue, WebSocket fan-out |
+| Cache, rate limits, pub/sub | **Redis** (or Valkey) | Approval channels, job queue, WebSocket fan-out. Not the lockouts: these counts stand in PostgreSQL (D39) |
 | Background jobs | **Taskiq** with a Redis broker (arq also works) | Async-native workers |
 | Passkeys | **`webauthn`** (py_webauthn by Duo Labs) | WebAuthn ceremony, CBOR, signature checks |
 | Authenticator codes | **`pyotp`** | TOTP (SHA-1, 6 digits, 30 s) |
@@ -22,7 +22,7 @@ Items marked **(proposed)** were added in this spec so that every UI control has
 | MEGA account | **`async-mega-py`**, pinned, behind an adapter | Community library (no official Python SDK) |
 | MEGA S4 | **`aioboto3`** (S3 API) | Bucket-scoped keys for Pro accounts |
 | Alerts | **`aiosmtplib`**, **`pywebpush`**, **`httpx`** | Email, Web Push, Telegram, webhooks |
-| Location checks | MaxMind **GeoLite2** (`geoip2`) + Tor exit list | Country allowlist, Tor blocking (GeoLite2 needs a free MaxMind license key) |
+| Location checks | MaxMind **GeoLite2** (`geoip2`) + Tor exit list | Country allowlist, Tor blocking (GeoLite2 needs a free MaxMind license key). **Not built yet:** before anybody else can reach Enclave (D39) |
 | Observability | **`structlog`**, OpenTelemetry, Prometheus | JSON logs that never contain secrets or file names |
 | Tests | **pytest**, **pytest-asyncio**, httpx `AsyncClient` | Run inside the api container against the Compose Postgres and Redis (separate `enclave_test` DB) |
 | Tooling | **uv** (deps + lock), **ruff**, **mypy --strict**, **bandit**, **pip-audit** | Locked, typed, linted, scanned |
@@ -61,14 +61,17 @@ erDiagram
 
 | Table | Key columns | Protection |
 | --- | --- | --- |
-| `owner` (exactly one row) | `email`, `password_hash`, `setup_finished_at` (null = the setup may start again), `totp_secret_enc`, `totp_last_step` (the newest 30 seconds from which a code was used), `wrong_codes` (in a row, with the right password), `always_ask_code`, `vault_key_wrapped_by_kek`, `vault_key_wrapped_by_recovery`, `argon2_salt`, `argon2_params` (jsonb), `vault_key_fingerprint`, `recovery_kit_verified_at`, `must_change_password`, `alerts_seen_up_to` (the number of an entry: every alert up to it was seen) | Argon2id hash; TOTP secret envelope-encrypted; vault key wrapped in the browser |
+| `owner` (exactly one row) | `email`, `password_hash`, `setup_finished_at` (null = the setup may start again), `totp_secret_enc`, `totp_last_step` (the newest 30 seconds from which a code was used), `wrong_codes` (in a row, with the right password), `wrong_code_times` (when wrong codes came with the right password, at most 10: the limit for the whole account, D39), `always_ask_code`, `vault_key_wrapped_by_kek`, `vault_key_wrapped_by_recovery`, `argon2_salt`, `argon2_params` (jsonb), `vault_key_fingerprint`, `recovery_kit_verified_at`, `must_change_password`, `alerts_seen_up_to` (the number of an entry: every alert up to it was seen) | Argon2id hash; TOTP secret envelope-encrypted; vault key wrapped in the browser |
 | `webauthn_credential` | `credential_id`, `public_key`, `sign_count`, `transports`, `name` ("MacBook Pro (Touch ID)", "YubiKey 5C NFC"), `kind` (passkey or security key), `created_at`, `last_used_at` | Public keys only |
 | `recovery_code` | `code_hash`, `used_at` | Argon2id hash, one salt for the whole set; 10 per set; a new set replaces the old one |
 | `device` | `name` ("Chrome · Windows 11"), `kind` (browser or phone app), `token_hash`, `trusted_until`, `is_approver`, `push_subscription` (jsonb), `last_ip`, `last_country`, `last_seen_at` | Token stored as a hash |
-| `session` | `token_hash`, `device_id`, `ip`, `country`, `auth_method` (passkey, security key, password+totp, recovery code), `created_at`, `expires_at`, `last_active_at`, `last_step_up_at`, `revoked_at` | SHA-256 hash of the token; the cookie holds the only copy |
+| `session` | `token_hash`, `device_id`, `ip`, `country`, `auth_method` (passkey, security key, password+totp, recovery code), `created_at`, `expires_at`, `last_active_at`, `last_step_up_at`, `revoked_at` | SHA-256 hash of the token; the cookie holds the only copy. Deleted 90 days after `expires_at` (D39) |
 | `device_approval` | `device_id`, `number` (10–99), `candidates` (int[3]), `ip`, `country`, `user_agent`, `expires_at` (+2 min), `result` (pending, approved, denied, wrong, expired) | Short-lived |
-| `login_attempt` | `ip`, `country`, `method`, `result`, `reason`, `created_at` | Pruned after 90 days |
-| `ip_ban` | `ip` or `cidr`, `reason`, `until` (null = permanent), `created_at` | Pruned after 90 days unless permanent |
+| `login_attempt` | `starts_at` (a quarter of an hour), `ip` (null = the addresses without a place in the log), `method`, `result`, `reason`, `tries` | One row for each quarter of an hour, address and kind of try, and its number grows (D39). Deleted after 90 days |
+| `ip_lockout` | `ip`, `tries` (since the last lock), `locks` (so many in a row), `last_try_at`, `locked_until` | Counted before the calculation (D39). Deleted after 2 days |
+| `logged_ip` | `ip`, `own_entry_at`, `blocked_entry_at`, `joint_at`, `seen_at` | What the log already said about an address: who has one of the 20 places (D39). Deleted after 2 days |
+| `joint_entry` (exactly one row) | `told_at`, `addresses`, `tries` | What the next joint entry has to say (D39) |
+| `ip_ban` (feature 7) | `ip` or `cidr`, `reason`, `until` (null = permanent), `created_at` | Pruned after 90 days unless permanent |
 | `storage_account` | `code` (G1, M2…), `provider` (gdrive, mega, s4), `name` ("Drive · Pool A"), `role` (the label: pool or primary), `email_masked`, `plan` (free or paid), `quota_total`, `quota_used`, `cap_bytes` ("use at most"), `priority` (int, inside its own group), `accepting` (bool), `status` (healthy, reconnect_needed, downloads_paused, not_answering, changing, removing, gone), `credentials_enc`, `remote_root_id`, `last_check_at`, `last_error`, `owner_signed_in_at` (for the MEGA reminder) | Credentials envelope-encrypted with the server key |
 | `storage_policy` (one row) **(proposed)** | `default_mode` (how normal files are kept: 3 pieces or 2 copies), `ordering` (priority, most free space, take turns), `read_other_on_limit` (bool), `small_repair` (bool) | Plain settings. The safety rule is fixed in the engine; it is not a setting |
 | `folder` | `parent_id` (null = vault root), `name_enc`, `rule_id` (null = inherit), `passkey_to_open`, `hide_from_recent`, `starred`, `created_at`, `deleted_at` | Name encrypted in the browser |
@@ -94,7 +97,7 @@ erDiagram
 | `audit_signature` **(proposed)** | `seq_upto`, `hash`, `signature` (Ed25519), `signed_at`, `emailed_at` | Weekly signed head hash |
 | `recent_event` | `at`, `blob_enc` | Encrypted in the browser with the history key |
 | `bin_settings` (one row) **(proposed)** | `retention_days` (7, 30 or 90; default 30), `passkey_to_delete_forever`, `mass_delete_guard`, `empty_provider_trash` | Plain settings |
-| `security_settings` (one row) **(proposed)** | `allowed_countries` (text[], default `{LK}`), `block_tor_vpn`, `lockout_steps`, `require_device_approval`, `require_passkey`, `tripwire`, `step_up_risky`, `session_hours` (4, 12 or 24; default 12), `idle_lock_minutes` (5, 15 or 60; default 15) | Plain settings |
+| `security_settings` (one row) **(proposed)** | `allowed_countries` (text[], default `{LK}`), `block_tor_vpn`, `lockout_steps`, `require_device_approval`, `require_passkey`, `tripwire`, `step_up_risky`, `session_hours` (4, 12 or 24; default 12), `idle_lock_minutes` (5, 15 or 60; default 15) | Plain settings. The table comes with feature 7, and the columns for countries and Tor only with these checks (D39) |
 
 Note: the build plan's feature 2 says "the `users` table". The canonical name is **`owner`** (single row), as above.
 
@@ -105,6 +108,7 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 - **step-up** = a passkey assertion within the last 5 minutes.
 - **folder-passkey** = an extra passkey check for folders with "Passkey to open".
 - One WebSocket, `/api/v1/ws`, pushes live events. It only sends, it needs a full session, and it takes only the exact `PUBLIC_ORIGIN`. At most 20 pages at the same time. What it says, and why it closes: `05-frontend.md` §4.
+- A request is at most 64 KB long, otherwise `413 too_large`. This holds for every route, also when a request does not say its size. The chunks of an upload get a larger limit of their own (D39).
 - A request with the header `X-No-Click: 1` is no click: it does not make the session longer. The page sends it with everything that it loads by itself (D38).
 
 ### 3.1 First run and sign-in
@@ -112,10 +116,11 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
 | `GET /setup` | public | Is the setup still open? So the page knows if it shows the setup or the sign-in (D36) |
-| `POST /setup` | public, until the first code from the app is confirmed (D36) | Create the owner: email and password. An address that no email can go out to gets 422 (D38). Started again, it replaces the unfinished owner and ends its session. Later also the first passkey (feature 7), the wrapped vault key and its Argon2id params (feature 9), and the trusted first device (feature 8) |
+| `GET /auth/tries` | public | How many tries this address has left, and how long the lock lasts: the next one, or the rest of this one (D39) |
+| `POST /setup` | public, until the first code from the app is confirmed (D36) | Create the owner: email and password. Counts like a wrong try (D39). An address that no email can go out to gets 422 (D38). Started again, it replaces the unfinished owner and ends its session. Later also the first passkey (feature 7), the wrapped vault key and its Argon2id params (feature 9), and the trusted first device (feature 8) |
 | `POST /auth/passkey/options` | public | WebAuthn challenge |
 | `POST /auth/passkey/verify` | public | Verify the assertion → next step (device approval or session) |
-| `POST /auth/password` | public | Email, password **and** TOTP code together (Q12). Every "no" is the same `401 wrong_sign_in`. The tripwire fires on the 3rd wrong code in a row with the correct password. After it, the answer says `next: new_password` |
+| `POST /auth/password` | public | Email, password **and** TOTP code together (Q12). Every "no" is the same `401 wrong_sign_in`, with the tries that are left. A locked address gets `423 locked` with the time, without a calculation (D39). The tripwire fires on the 3rd wrong code in a row with the correct password. After it, the answer says `next: new_password` |
 | `POST /auth/recovery-code` | public | The same with one recovery code instead of the code from the app. Later also instead of the phone approval. It always needs the password |
 | `POST /auth/device/request` | public (after step 1) | Create a pending approval; returns the 2-digit number and expiry |
 | `GET /devices/approvals/{id}` **(proposed)** | trusted-device session | Details for the phone screen (device, location, IP, candidates) |
@@ -123,7 +128,7 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 | `POST /devices/{id}/deny` **(proposed)** | trusted-device session | "No, it's not me — block it" |
 | `POST /auth/step-up` | session | Fresh passkey assertion → sets `last_step_up_at` |
 | `POST /auth/logout` | session | Sign out this session |
-| `GET /sessions` | session | Signed-in devices list |
+| `GET /sessions` | session | Signed-in devices list, each with its `ip` |
 | `DELETE /sessions/{id}` | session | Sign out one device |
 | `POST /sessions/revoke-others` **(proposed)** | step-up | "Sign out other devices" |
 | `POST /vault/lock-everywhere` **(proposed)** | session | Broadcast `vault.lock_everywhere` to every open browser |
@@ -216,7 +221,7 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
-| `GET /security`, `PUT /security` | session / step-up | Countries, Tor/VPN, lockout steps, device approval, passkey required, tripwire, step-up, session length, idle lock |
+| `GET /security`, `PUT /security` | session / step-up | `GET` says only what is true today: how many recovery codes are left, how many tries until a lock, and how long the locks last (D39). `PUT` comes with feature 7. Each later feature adds its own: device approval, passkey required, tripwire, step-up, session length, idle lock. Countries and Tor only with their checks |
 | `GET /security/score` **(proposed)** | session | Score and "things left to fix" |
 | `POST /security/passkeys`, `DELETE /security/passkeys/{id}` | step-up | Add or remove a passkey or security key (removal refused if it is the last strong factor) |
 | `POST /security/totp` | step-up; the unfinished owner without it (D36) | Start setup: returns the QR `otpauth://` URI and text key |
@@ -224,14 +229,14 @@ All routes live under `/api/v1`, use JSON, and need a signed-in session cookie p
 | `DELETE /security/totp` | step-up | Remove (refused without a passkey) |
 | `POST /security/backup-codes` | step-up | Regenerate the 10 recovery codes (old set cancelled) |
 | `PUT /security/password` | step-up; after the tripwire the session that must choose a new one (D36) | Change the owner password. The new one must be different |
-| `GET /security/bans`, `POST /security/bans`, `DELETE /security/bans/{id}` **(proposed)** | session / step-up | Ban list ("Ban IP", "Block IP permanently", "Manage ban list") |
+| `GET /security/bans`, `POST /security/bans`, `DELETE /security/bans/{id}` **(proposed)** | session / step-up | Ban list ("Ban IP", "Block IP permanently", "Manage ban list"). From feature 7 on, because it needs step-up (D39) |
 | `GET /alerts/unseen`, `PUT /alerts/seen` | session | How many alerts the owner has not seen: for the bell and the side menu. And "seen up to this number", which never goes back |
 | `GET /alerts/channels`, `PUT /alerts/channels` | session / step-up | Email, push, Telegram, webhook. `PUT` from feature 7 on. A change sends an alert itself, the way it was set before |
 | `POST /alerts/test` | session | "Send test alert". Leaves an entry and goes the same way as a real one. One a minute and 10 in 24 hours, otherwise `429 too_many_tests` |
 | `GET /alerts/rules`, `PUT /alerts/rules` | session / step-up | The "Alert me when" switches. `PUT` from feature 7 on, with the same rule |
 | `GET /alerts/delivery` **(proposed)** | session | Delivery stats (last 24 h), feature 17 |
 | `GET /activity/summary` **(proposed)** | session | Blocked attempts per day (7 days), top blocked sources |
-| `GET /audit` | session | The newest first, in pages by number (`before`, `limit`). Filter by `group` (sign-ins, blocked, keys and settings; features 12 and 16 add files and sharing) and `since`. Each entry says if its alert waits, was sent, or if it has none. Feature 6 adds the text (IP, device, file id) |
+| `GET /audit` | session | The newest first, in pages by number (`before`, `limit`). Filter by `group` (sign-ins, blocked, keys and settings; features 12 and 16 add files and sharing) and `since`. Each entry says if its alert waits, was sent, or if it has none. `ip` finds everything from one address (D39). The search by device comes with feature 8, by file id with feature 12 |
 | `POST /audit/verify` | session | Walk the chain in parts; report the first break |
 | `GET /audit/export` | step-up | Signed log export |
 | `GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/{id}` **(proposed)** | session / step-up | Scoped API keys (shown once) |
@@ -247,11 +252,12 @@ FastAPI builds the OpenAPI schema from these routes and their Pydantic models. T
 
 | Dependency | Checks |
 | --- | --- |
-| `gate_checks` | IP ban, lockout, country, Tor/VPN (all `/auth` routes) |
+| `counted_try(parts, ip, method)` | Used inside the route, not as a dependency, because a request with a wrong form must not cost a try. Is this address locked? Otherwise the try counts, and it gets its place in the line of the passwords. For everything that calculates before anybody is signed in (D39). A ban comes with feature 7, country and Tor later |
+| `VisitorIp` | The address of the visitor, in the form in which it counts |
 | `current_session` | Valid cookie session, not revoked, not idle-expired; CSRF on writes; setup finished, and no new password needed (D36) |
 | `require_step_up` (`require_recent_passkey`) | `last_step_up_at` within 5 min, else `403 {"code":"step_up_required"}` |
 | `require_folder_passkey` | For folders (and their descendants) with "Passkey to open": a recent passkey assertion |
-| `rate_limit(key, n, window)` | Redis sliding window per IP and per account |
+| `rate_limit(key, n, window)` | Redis sliding window, for public routes that sign nobody in, like the shares (feature 16). Signing in counts in PostgreSQL (D39) |
 | `trusted_device` | The session's device is a trusted approver (phone routes) |
 
 The **vault lock state is browser-only.** The server cannot know whether the vault is unlocked. What it guards is the session, step-up and folder passkeys. The original "vault unlocked" dependency idea is dropped; see `11-open-questions.md`.
@@ -341,7 +347,7 @@ The full rules, with every special case and the reasons, are in `docs/2026-12-28
 - **Download and streaming.** `GET /files/{id}/segments/{n}` reads only the chunks that are asked for, puts them together and streams ciphertext with HTTP Range support. The browser decrypts chunk by chunk in its service worker.
 - **Limits.**
   - No overall file-size cap (9Drive's 5 GB limit is gone).
-  - Each request body is capped at 8 MiB.
+  - Each request is at most 64 KB long. The chunks get a limit of their own, 4 MiB plus overhead (D39).
   - Concurrent uploads per account are capped.
   - Google's daily per-account upload limit is spread across accounts by the scheduler.
   - Memory (targets, to measure): at most 32 MiB of file data for each job, and all Enclave containers under 1 GB while one upload and one repair run. No code loads a whole file or segment into memory.
@@ -359,7 +365,9 @@ The full rules, with every special case and the reasons, are in `docs/2026-12-28
 | `remind_owner` **(proposed)** | Daily | Accounts that are not answering, files that wait for a repair, and every 2 months "Sign in to MEGA yourself" |
 | `purge_bin` | Daily | Crypto-shred and erase items past retention, then empty provider trash. Try again to erase old parts that could not be erased after a move |
 | `close_shares` | Every 5 minutes | Close expired links and links that hit their download limit |
-| `refresh_blocklists` | Daily | Update the GeoLite2 database and the Tor exit list |
+| `write_joint_entry` | Every 5 minutes | Write the joint entry of the log, if something is not told yet and the last one is an hour old (D39) |
+| `delete_old_rows` | Daily, 04:00 | Call the function in the database that deletes what is old enough (D39) |
+| `refresh_blocklists` (later) | Daily | Update the GeoLite2 database and the Tor exit list. Only with these checks, before anybody else can reach Enclave (D39) |
 | `sign_audit` | Weekly | Sign the newest audit hash (Ed25519) and email it |
 | `clean_uploads` | Hourly | Remove unfinished uploads older than 24 hours and their spool files |
 | `deliver_alerts` | After each new entry in the log (Redis says "look now"), and every 5 seconds | Send everything that waits and is due. Wrong sign-ins are collected. Try again after 1, 2, 5, 10, then every 15 minutes; record delivery (D38) |
@@ -374,9 +382,10 @@ At most 2 storage jobs run at once. Uploads come first, then repairs, then other
 
 ## 7. Alerts and audit implementation
 
-- One function, `record_event(kind, …)`, writes the `audit_event` row in the **same transaction** as the action, computing `hash = SHA-256(prev_hash || canonical_json(event))` under a row lock on the chain head (`audit_head`). It is always the last step of a request: first `owner`, then `session`, then the log. So nobody waits for each other for ever, and the log is locked only for a moment.
+- One function, `record_event(kind, …)`, writes the `audit_event` row in the **same transaction** as the action, computing `hash = SHA-256(prev_hash || canonical_json(event))` under a row lock on the chain head (`audit_head`). It is always the last step of a request: first `owner`, then `session`, then the counts of D39 (`ip_lockout`, `logged_ip`, `joint_entry`, `login_attempt`), then the log. So nobody waits for each other for ever, and the log is locked only for a moment.
 - **The alert is saved in the same SQL command as its entry** (D38), if its kind is always told or its switch is on, and only after the setup. So it can't get lost, and a refused sign-in takes as long as the one that fires the tripwire. After the commit, the server tells Redis "look now" and the open pages "there is something new". No request waits for that, and nothing is lost when it fails.
 - One request writes one entry. The third wrong code in a row is one entry `tripwire_fired`, not two. So it takes the same commands and the same time as every other "no".
+- **What somebody leaves behind who is not signed in** goes through one function, `leave_trace` (D39). It decides if the log gets an entry of its own, a joint one, or none, and it sends the same commands each time. The conditions stand inside them.
 - The DB role `enclave_app` has `INSERT` and `SELECT` on `audit_event`, but no `UPDATE`/`DELETE`. A `BEFORE UPDATE OR DELETE OR TRUNCATE` trigger raises as a second guard. Migrations run as `enclave_migrate`.
 - `POST /audit/verify` recomputes the chain and returns `{ok, checked, first_break_seq?}`.
 - Weekly, `sign_audit` signs `(seq, hash)` with the Ed25519 key from `secrets/` and emails it.
@@ -396,7 +405,7 @@ Settings come from `pydantic-settings`. Secrets are read from **files** mounted 
 | `audit_signing_key` | secret file | Ed25519 private key |
 | `vapid_private_key`, `VAPID_PUBLIC_KEY` | secret file / env | Web Push |
 | `smtp_url` | secret file | Only for `worker`. Mailpit in dev |
-| `maxmind_license_key` | secret file | GeoLite2 downloads |
+| `maxmind_license_key` | secret file | GeoLite2 downloads. Not needed yet: only with the country check (D39) |
 | `SPOOL_DIR`, `SPOOL_MAX_BYTES` | env | Capped upload spool (5 GB) |
 | `OWNER_TIMEZONE` | env | `Asia/Colombo` (the times in emails, job schedules, digest time) |
 
@@ -414,7 +423,9 @@ api/
 │   ├── main.py           # app factory, middleware, routers
 │   ├── config.py         # pydantic-settings; secrets read from files
 │   ├── db.py             # async engine, session dependency
-│   ├── deps.py           # current_session, require_step_up, rate_limit, gate_checks
+│   ├── deps.py           # current_session, require_step_up, rate_limit
+│   ├── ip.py             # who may tell the address of a visitor, and the form in which it counts
+│   ├── body_limit.py     # how long a request may be
 │   ├── chain.py          # what an entry of the log is, its hash, and the walk through the chain (no database)
 │   ├── events.py         # every kind of event, and record_event (the entry and its alert, in one command)
 │   ├── alert_tables.py   # the tables of the alerts. Not in alerts/, because events.py writes them
@@ -424,8 +435,8 @@ api/
 │   ├── news.py           # after the saving: tell the worker and the open pages
 │   ├── queue.py          # jobs for the worker (Taskiq + Redis). A job is only a name
 │   ├── loops.py          # what works in the background and goes on after an error
-│   ├── auth/             # passkeys, password + TOTP, recovery codes, device approval, lockouts
-│   ├── risk/             # GeoIP, Tor list, country and new-device checks
+│   ├── auth/             # passkeys, password + TOTP, recovery codes, device approval; limits.py (every rule of the lockouts, no database), tries.py, traces.py
+│   ├── risk/             # later (D39): GeoIP, Tor list, country and new-device checks
 │   ├── audit.py          # read the log and check it; signed export (feature 17)
 │   ├── alerts/           # letters.py (the texts), due.py (which emails may go out now), sending.py, mail.py, routes.py; later Web Push, Telegram, webhook
 │   ├── vault/            # wrapped vault key, recovery
@@ -457,13 +468,13 @@ api/
 ## 11. Backend hardening checklist
 
 - [ ] Argon2id password hashes; the same generic error for a wrong email, password or code
-- [ ] Rate limits in Redis on every public route, by IP and by account
+- [ ] Every try to sign in counted in PostgreSQL before its calculation, by address and for the whole account (D39). Rate limits in Redis on the other public routes
 - [ ] Session ids are 256-bit random and stored only as hashes; 30-minute idle and 12-hour absolute expiry; a new id after sign-in and step-up
 - [ ] Google tokens, MEGA sessions, S4 keys, the TOTP secret and alert channel secrets encrypted at rest (AES-GCM envelope) under a master key read from a secret file
 - [ ] Logs strip tokens, cookies, passwords, emails and names before writing
 - [ ] Strict security headers from Caddy (CSP, HSTS, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`)
 - [ ] CORS allows only the app's own origin
-- [ ] Request bodies capped at 8 MiB; uploads accepted only as chunks of 4 MiB plus overhead
+- [ ] Requests capped at 64 KB, also without a stated size; uploads accepted only as chunks of 4 MiB plus overhead
 - [ ] `uv.lock` with hashes; `pip-audit`; automated update PRs
 - [ ] `ruff`, `mypy --strict`, `bandit` in CI; a failing check blocks the merge
 - [ ] The DB role can't change tables; the audit table is INSERT-only; migrations use a separate role

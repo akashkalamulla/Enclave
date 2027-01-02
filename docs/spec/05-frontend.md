@@ -139,11 +139,12 @@ interface CryptoWorker {
 
 **Errors handled the same way everywhere:**
 
-- `401` → `/sign-in`, keeping the page.
+- `401` → `/sign-in`, keeping the page. On the sign-in page itself, `401 wrong_sign_in` says how many tries are left (`tries_left`) and how long the next lock lasts (`lock_seconds`). Before the first try, the page asks `GET /auth/tries` (D39).
 - `403 step_up_required` → passkey dialog, then retry once.
 - `403 setup_not_finished` → back to `/setup`. `403 new_password_needed` → the window "New password needed" (D36).
 - `503 busy` → try again after the seconds in `Retry-After`.
-- `423` and `429` → a wait message with the time left, never which check failed.
+- `423` and `429` → a wait message with the time left, never which check failed. For `423` the time is in `lock_seconds`, and after a reload in `GET /auth/tries`.
+- `413 too_large` → the request was longer than 64 KB (D39). That is a mistake of the page, not of the owner.
 - `409` → inline conflict message. For storage (`no_place`, `no_room`, `pool_too_small`) the window says what is missing and offers a way out, for example "Add a free account".
 
 ## 5. Routes and screens

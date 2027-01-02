@@ -73,6 +73,8 @@ Each box is one branch from the newest `dev`, with its own plan and its own test
 
 **Gate 3, without pages,** is a part of feature 16: a shared link opens in a second test browser, and a restore from the bin works.
 
+**Before the first link goes to another person,** or anybody else can reach Enclave: the country and Tor checks (D39, "Before anybody else can reach Enclave" in [`07-build-plan.md`](../spec/07-build-plan.md)).
+
 ### Phase 4 · Hardening
 
 - [ ] **17 · Checks and repair** · `backend/17-checks-and-repair`

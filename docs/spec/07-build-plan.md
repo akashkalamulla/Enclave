@@ -52,7 +52,7 @@ The order follows dependencies: storage needs sign-in and keys first, and sharin
   - Sessions (cookie, hash in DB, idle and absolute expiry), CSRF
   - `GET /sessions`, `POST /auth/logout`
   - Tripwire (correct password + 3 wrong codes in a row → all sessions end, a new password is needed; the live message and the alert come with feature 5), and `PUT /security/password` for the way back in
-  - A small `login_attempt`: every try with its reason. The IP address and the country come with feature 6
+  - A small `login_attempt`: every try with its reason. The IP address comes with feature 6
 - **Frontend:** sign-in step 1 (PasswordField + CodeField); the authenticator setup dialog with QR, recovery codes shown once; a minimal Security page shell; 401 handling.
 - **Logic to learn:** why Argon2id is slow on purpose; how a 6-digit code comes from a shared secret and the clock (TOTP); cookie flags; CSRF.
 - **Tests first:** TOTP window ±1, code reuse refused, password-only refused, 3 wrong codes → tripwire.
@@ -72,16 +72,17 @@ The order follows dependencies: storage needs sign-in and keys first, and sharin
 - **Logic to learn:** job queues and retries; why slow work leaves the request.
 - **Done when:** a failed sign-in puts an alert email in Mailpit and a live toast in the browser.
 
-### Feature 6 · Lockouts and risk checks
+### Feature 6 · Lockouts
 
-- **Backend:** `gate_checks` dependency; Redis counters with 15 min → 1 h → 24 h steps; `login_attempt`, `ip_ban`; GeoLite2 country allowlist (needs a MaxMind license key); Tor exit list; `refresh_blocklists` job; `GET|PUT /security`; ban routes.
-- **Frontend:** wait messages for 423 and 429 (time left, never which check); Security "Strict login rules" (countries, Tor/VPN, lockout steps, session length, idle lock); signed-in devices list.
-- **Logic to learn:** rate-limit windows; why the error never says which part failed.
+- **Backend (D39):** the address of a visitor, also behind Caddy and Tailscale; every try is counted in PostgreSQL before its calculation, with locks of 15 min → 1 h → 24 h (`ip_lockout`); the limit for the whole account (10 wrong codes with the right password in 24 hours); what strangers leave in the log (20 addresses, then one joint entry: `logged_ip`, `joint_entry`); `login_attempt` counts in quarters of an hour; `ip` in the log, in the sessions and in the search of `GET /audit`; emails about locks; the longest size of a request (413); the jobs `write_joint_entry` and `delete_old_rows`; `GET /auth/tries`, `GET /security`.
+- **Not here:** the country and Tor checks ("Before anybody else can reach Enclave", below), `PUT /security` and the ban list (feature 7).
+- **Frontend:** wait messages for 423 and 429 (time left, never which check); tries left on the sign-in page, also before the first one; Security "Strict login rules" (lockout steps, session length, idle lock), without the countries and Tor; signed-in devices list.
+- **Logic to learn:** why a try is counted before the calculation; why the error never says which part failed.
 - **Done when:** five wrong passwords lock sign-in for that IP and send an alert.
 
 ### Feature 7 · Passkeys and step-up
 
-- **Backend:** `webauthn_credential`; `POST /auth/passkey/options|verify`; `POST /security/passkeys` (add, remove); `POST /auth/step-up`; `require_step_up` dependency on risky routes; what had to wait for step-up: a new or removed authenticator, `POST /security/backup-codes`, and a normal change of the password (D36); `PUT /alerts/rules` and `PUT /alerts/channels` (D38); "Passkey or security key required" and "Always ask for a code" settings.
+- **Backend:** `webauthn_credential`; `POST /auth/passkey/options|verify`; `POST /security/passkeys` (add, remove); `POST /auth/step-up`; `require_step_up` dependency on risky routes; what had to wait for step-up: a new or removed authenticator, `POST /security/backup-codes`, and a normal change of the password (D36); `PUT /alerts/rules` and `PUT /alerts/channels` (D38); `PUT /security`, `ip_ban` and the ban routes, with the switches of the strict login rules (D39); "Passkey or security key required" and "Always ask for a code" settings.
 - **Frontend:** passkey sign-in (with autofill), add/remove passkey in Security, the step-up dialog plus an automatic retry wrapper for `403 step_up_required`.
 - **Logic to learn:** the WebAuthn challenge and response; why a passkey is bound to the site and can't be phished.
 - **Done when:** you sign in with a passkey, and changing a security setting asks for a fresh tap.
@@ -176,6 +177,7 @@ The rules are in `docs/2026-12-28-main-pool-design.md`, sections 5 to 7. The fea
 ### Feature 16 · Shared links
 
 - **Backend:** `share_link`, `share_access`, `share_defaults`; `POST/GET/PATCH/DELETE /shares`, revoke all, access log; recipient routes `GET /s/{token}`, `POST /s/{token}/email-code`, `POST /s/{token}/unlock` (lock after 5), `GET /s/{token}/segments/{n}` (expiry, limit, view-only); `close_shares` job; alert on open.
+- **Must be there before the first link goes to another person:** everything under "Before anybody else can reach Enclave" (D39).
 - **Frontend:** Share dialog (Strict links defaults), SharedLinks page, **recipient page** (boards `Recipient…`; read `#key`, then `replaceState`; password and email steps).
 - **Logic to learn:** why the server never receives the `#` part; how a password verifier works.
 - **Done when:** a link opens in a private window, and the server logs never show its key.
@@ -199,11 +201,21 @@ The rules are in `docs/2026-12-28-main-pool-design.md`, sections 5 to 7. The fea
 ### Feature 18 · Production stack
 
 - **Infra:** `compose.prod.yaml`; Caddy (automatic HTTPS, HSTS, strict CSP + Trusted Types, COOP/CORP, Permissions-Policy, SPA fallback, cache headers); non-root read-only containers with all capabilities dropped; secrets mounted read-only; nightly `pg_dump` encrypted with `age`, copied off-site; monitoring.
+- **Must be there before the internet can reach it:** everything under "Before anybody else can reach Enclave" (D39).
 - **Frontend:** production build served by Caddy; Playwright run against the production build with the strict CSP.
 - **Logic to learn:** container hardening; backup and restore; threat-model review.
 - **Done when:** a fresh server restored from backup opens your files.
 
 **→ Gate 4:** the test restore passes. Only then do real files go in.
+
+---
+
+## Before anybody else can reach Enclave (D39)
+
+Today only the owner's own devices reach Enclave. Before that changes, **and before the first share link goes to another person,** this must be built. It is planned like a feature, with its own branch and plan.
+
+- **The country and Tor checks,** with one switch "private or public": a country allowlist with MaxMind GeoLite2 (the owner needs a free MaxMind account for it), the list of Tor exits, the daily job `refresh_blocklists`, and the column `country`. In the private mode they would only lock the owner's own devices out. Only when they exist may a page say "Only Sri Lanka allowed" or "Tor exits blocked".
+- **An answer to two open points** in [`handover.md`](../handover.md): strangers can fill the line of the passwords, and nobody cuts off a slow sender.
 
 ---
 

@@ -17,6 +17,7 @@ Personal zero-knowledge cloud vault (FastAPI + React, Docker). Spec: docs/plan.m
 - Nothing key-shaped or decrypted in localStorage, sessionStorage, IndexedDB, caches or logs.
 - No single-factor sign-in. Passkey, or password AND TOTP; then device approval; then passphrase in the browser.
 - Every security event writes to the audit log in the same transaction. The audit table is INSERT-only.
+  One exception (D39): tries from addresses without a place in the log are counted in the same transaction, and get one joint entry.
 - Risky actions need step-up (passkey within 5 min).
 - Secrets come from files in secrets/, never code, git, env vars or the database.
 - Never log secrets, tokens, cookies, passwords, email addresses or file names.

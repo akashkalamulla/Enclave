@@ -51,6 +51,7 @@ enclave/
 
 - **One origin in the browser.** Vite forwards `/api` and the WebSocket to `http://api:8000`, so the browser sees a single origin, as it will behind Caddy. Cookies behave the same, and **passkeys work on `localhost` without HTTPS** (`WEBAUTHN_RP_ID=localhost`).
 - **`PUBLIC_ORIGIN` follows the ports in `.env`,** because the live line takes only the exact address of the page (D38). `check_compose.py` watches that.
+- **Who is asking (D39).** Caddy and Vite tell the server the address of the visitor in `X-Forwarded-For`. Caddy believes it only from the PC itself and from Docker, where Tailscale Serve comes in. Who reaches the server directly could make up any address, so `api` never gets an open port. `check_compose.py` watches that.
 - If saved changes don't show up on Windows or macOS bind mounts, turn on file-watch polling in `vite.config.ts`.
 - **Three Compose files.**
   - `compose.yaml` holds what both environments share.
@@ -74,7 +75,7 @@ enclave/
 | `audit_signing_key` | Ed25519 private key (PEM) | `openssl genpkey -algorithm ed25519` |
 | `vapid_private_key` | Web Push private key (public key goes in `.env`) | `npx web-push generate-vapid-keys` or py_vapid |
 | `smtp_url` | SMTP URL (dev: `smtp://mailpit:1025`). Only the worker gets it | The same command |
-| `maxmind_license_key` | GeoLite2 download key | Free MaxMind account |
+| `maxmind_license_key` | GeoLite2 download key. **Not needed yet:** only with the country check (D39) | Free MaxMind account |
 
 The Google OAuth client ID and secret are **not** files. They're entered in the UI (AddAccount, step A) and stored envelope-encrypted.
 
@@ -124,7 +125,7 @@ One Docker Compose stack on a small VPS or home server, built from the same file
 | `api` | Caddy only | Uvicorn running FastAPI |
 | `worker` | Nothing | Taskiq worker for background jobs |
 | `postgres` | `api`, `worker` | Metadata and audit log; encrypted disk |
-| `redis` | `api`, `worker` | Queue, rate limits, short-lived sign-in state; AOF on |
+| `redis` | `api`, `worker` | Queue, live messages, short-lived state of an approval. The lockouts stand in PostgreSQL (D39). AOF on |
 
 **Caddy responsibilities:**
 
@@ -134,6 +135,7 @@ One Docker Compose stack on a small VPS or home server, built from the same file
 - Caching: hashed assets `immutable` for 1 year; `index.html` and the service worker `no-cache`.
 - SPA fallback: `try_files {path} /index.html`.
 - `/api/*` reverse-proxied to `api:8000` (with WebSocket).
+- It passes on who is asking (`X-Forwarded-For`), from what stands directly in front of it and from nobody else (D39). When something else than Tailscale Serve stands there, or nothing, the trusted ranges must change, here and in `api/src/enclave/ip.py`.
 
 **Operations:**
 

@@ -21,7 +21,7 @@ The design lives in a canvas of **70 screens**, all approved by the owner: https
 |  | [`SetupCodes`](design/SetupCodes.png) | Setup 4 · recovery codes | 1280 × 780 | 3 |
 |  | [`SetupPassphrase`](design/SetupPassphrase.png) | Setup 5 · vault passphrase | 1280 × 780 | 9 |
 |  | [`SetupKit`](design/SetupKit.png) | Setup 6 · recovery kit | 1280 × 780 | 9 |
-|  | [`SetupFinish`](design/SetupFinish.png) | Setup 7 · countries and trusted device | 1280 × 780 | 6, 8 |
+|  | [`SetupFinish`](design/SetupFinish.png) | Setup 7 · trusted device (the countries only when their check exists, D39) | 1280 × 780 | 8 |
 | **Sign in and approve** | [`SignIn`](design/SignIn.png) | Strict sign-in | 1440 × 1041 | 3, 7, 8, 9 |
 |  | [`PhoneApproval`](design/PhoneApproval.png) | Phone approval | 390 × 844 | 8 |
 |  | [`SignInWrong`](design/SignInWrong.png) | Sign-in · wrong password or code | 1440 × 1041 | 3 |
@@ -136,9 +136,9 @@ Used on every page of the unlocked vault.
 | 4 | `SetupCodes` | The 10 recovery codes, shown only now. **Download**, **Print**, **Copy**, and the checkbox "I saved these somewhere safe" |
 | 5 | `SetupPassphrase` | The vault passphrase, typed twice, with a strength line ("Strong · 5 words · 32 characters"). The key is made in this browser with Argon2id (256 MB, 3 passes) |
 | 6 | `SetupKit` | The recovery kit: recovery key, vault fingerprint, **Print**, **Download**. The owner types the last two groups back, and only then goes on ("It matches. Your kit works.") |
-| 7 | `SetupFinish` | Allowed countries (Sri Lanka, **Add country**). This browser becomes the trusted approver. **Finish and connect an account** opens the first-run page |
+| 7 | `SetupFinish` | This browser becomes the trusted approver. **The allowed countries in the picture must not be shown before their check exists** (D39). **Finish and connect an account** opens the first-run page |
 
-**API:** `GET /setup`, `POST /setup`, `POST /security/totp`, `POST /security/totp/confirm`, `POST /vault/recovery-kit/downloaded|verified`, `PUT /security`.
+**API:** `GET /setup`, `POST /setup`, `POST /security/totp`, `POST /security/totp/confirm`, `POST /vault/recovery-kit/downloaded|verified`.
 
 ---
 
@@ -157,7 +157,7 @@ Used on every page of the unlocked vault.
 - Primary button **Sign in with passkey**, and secondary **Use a security key**.
 - Divider "or password + authenticator code".
 - Fields: **Your email**, **Owner password** and **6-digit code from your authenticator app**. Button **Continue**. All are sent together (Q12). The email is not in the picture yet: it was decided later (D36).
-- Warning line: "5 attempts left, then this IP is locked out for 15 min. Every failure is logged and sent to you as an alert."
+- Warning line: "5 attempts left, then this IP is locked out for 15 min. Every failure is logged and sent to you as an alert." Both numbers come from `GET /auth/tries`, before the first try (D39).
 
 **Step 2 of 3, "Approve this new device"** (status chip "Waiting for phone"):
 
@@ -172,19 +172,19 @@ Used on every page of the unlocked vault.
 - Checkbox **Lock again after 15 min idle** (on). Primary **Unlock vault**. Link **Forgot your passphrase? Use your recovery kit**.
 - Footer: "Without this passphrase or your recovery kit, nobody can read your files. Not Google, not MEGA, not whoever runs the server."
 
-**Side panel, "Active protections on this vault":** Sign-in alerts to email + phone · Only Sri Lanka allowed · Tor exits blocked · Sessions end after 12 h · 5 tries / 15 min per IP.
+**Side panel, "Active protections on this vault":** Sign-in alerts to email + phone · Sessions end after 12 h · 5 tries / 15 min per IP. **Not before these checks exist (D39):** "Only Sri Lanka allowed" and "Tor exits blocked".
 
 **The same screen in other states:**
 
 | Board | When | What it says |
 | --- | --- | --- |
-| `SignInWrong` | A wrong password, code or passkey | "That did not match. 3 attempts left, then this IP is locked out for 15 min." Never which one was wrong |
-| `SignInLocked` | 423, too many tries | "This IP is locked out", the time left, and "Was it not you? Open Enclave on your phone and lock the vault everywhere." Step 2 says "Not reached" |
+| `SignInWrong` | A wrong password, code or passkey | "That did not match. 3 attempts left, then this IP is locked out for 15 min." Never which one was wrong. `401` with `tries_left` and `lock_seconds` |
+| `SignInLocked` | 423, too many tries. The fifth wrong try itself hears it | "This IP is locked out", the time left (`lock_seconds`; after a reload from `GET /auth/tries`), and "Was it not you? Open Enclave on your phone and lock the vault everywhere." Step 2 says "Not reached" |
 | `SignInCode` | "Phone not nearby? Use a recovery code" | One of the 10 recovery codes. "You have 8 codes left. Using one sends an alert to your email and phone." **Back to phone approval**. It always needs the password too. How many are left is shown only after the sign-in, because before it a stranger could read it (D36) |
 
-States without their own board: the browser's passkey prompt, a blocked place (generic 403), and an approval that was denied or ran out. Show them in the same place and style as `SignInWrong`.
+States without their own board: the browser's passkey prompt, a blocked place (generic 403: a ban, later the country or Tor), and an approval that was denied or ran out. Show them in the same place and style as `SignInWrong`.
 
-**API:** `POST /auth/passkey/options|verify`, `POST /auth/password`, `POST /auth/device/request` + WebSocket, `POST /auth/recovery-code`, `GET /vault`.
+**API:** `GET /auth/tries`, `POST /auth/passkey/options|verify`, `POST /auth/password`, `POST /auth/device/request` + WebSocket, `POST /auth/recovery-code`, `GET /vault`.
 
 ### Phone approval
 
@@ -229,7 +229,7 @@ States without their own board: the browser's passkey prompt, a blocked place (g
 **Purpose:** the home screen of the unlocked vault.
 
 - **Header:** H1 "All files". Buttons **New folder** and **Encrypt & upload** (primary, opens the Add files window).
-- **Security alert banner** (`aria-label="Security alert"`, rose): "Blocked 5 sign-in attempts from Frankfurt, DE · 03:11" with the reason. Actions: **Review activity**, **Block IP permanently**.
+- **Security alert banner** (`aria-label="Security alert"`, rose): "Blocked 5 sign-in attempts from Frankfurt, DE · 03:11" with the reason. Actions: **Review activity**, **Block IP permanently**. The place ("Frankfurt, DE") only when the country check exists, until then the IP address (D39).
 - **Stat cards:** Encrypted files **3,214** ("File names are hidden too") · Main pool **26.6 GB** ("of 59 GB · 5 free accounts") · Share links **3 active** ("All locked · 1 ends tomorrow").
 - **Folders** ("Folder names are encrypted too"): Documents 842 files · Photos 2,077 · Backups 37 · Finance 214 · Important video ("44 videos · on Drive · Main") · a **New folder** tile.
 - **Recent files table:**
@@ -575,24 +575,25 @@ A public page with no owner details. The key is read from `#key` in the browser.
 **Purpose:** every sign-in method, rule, alert channel, device and key in one place.
 
 - **Header:** H1 "Security center". Buttons **Sign out other devices** and **Lock vault everywhere**.
-- **Score ring:** **92 of 100**, "Strong protection · 1 thing left to fix." Checklist: 2 passkeys + authenticator backup ✓ · New devices need phone approval ✓ · Sign-in alerts on email + phone ✓ · Country allowlist · Tor blocked ✓ · Storage keys encrypted, least access ✓ · **Recovery kit not verified** ✗ with **Verify recovery kit now**.
-- **Sign-in methods** (**Add passkey**): each passkey and security key with **Remove** · **Authenticator app (TOTP)** "Fallback only. Always paired with your password." **Reset** · **Owner password** "Hashed with Argon2id. Never works on its own." **Change** · **Recovery codes** "8 of 10 left · each works once" **Regenerate**.
+- **Score ring:** **92 of 100**, "Strong protection · 1 thing left to fix." Checklist: 2 passkeys + authenticator backup ✓ · New devices need phone approval ✓ · Sign-in alerts on email + phone ✓ · Country allowlist · Tor blocked ✓ (**not shown and not counted** before these checks exist, D39) · Storage keys encrypted, least access ✓ · **Recovery kit not verified** ✗ with **Verify recovery kit now**.
+- **Sign-in methods** (**Add passkey**): each passkey and security key with **Remove** · **Authenticator app (TOTP)** "Fallback only. Always paired with your password." **Reset** · **Owner password** "Hashed with Argon2id. Never works on its own." **Change** · **Recovery codes** "8 of 10 left · each works once" (`GET /security`) **Regenerate**.
 - **Login alerts**, "Sent within seconds. High-priority alerts bypass Do Not Disturb." (**Send test alert**):
   - Channels: Email **On** · Phone push **On** · Telegram bot **Connect** · Webhook **Set up**.
   - "Alert me when": Anyone signs in, even you ✓ · A sign-in fails or an IP gets locked out ✓ · New device, country or network (high priority) ✓ · A share link is opened ✓ · An API key is used from a new IP ✓ · Recovery kit downloaded or vault key changed ✓ · **A storage account stops answering** ✓ ("Also reminds you every 2 months to sign in to MEGA") · Daily security digest at 08:00 ✗.
-  - Always on, so they have no switch here (D38): the tripwire, a used recovery code, a new owner password, a new authenticator, a background job that failed twice.
+  - Always on, so they have no switch here (D38): the tripwire, a used recovery code, a new owner password, a new authenticator, a background job that failed twice, and the limit for the whole account (D39). And "New device, country or network" says nothing about a country before the country check exists.
 - **Encryption keys:** vault key fingerprint · key derivation · recovery kit state. Buttons **Verify recovery kit**, **Download again**, **Rotate vault key**, **Change passphrase**. "Rotating re-wraps each file's key with the new vault key. Nothing needs uploading again."
 - **Strict login rules**, "Changing any rule needs your passkey.":
   - Passkey or security key required ✓
-  - Lock out an IP after 5 failed tries (15 min, then 1 h, then 24 h) ✓
+  - Lock out an IP after 5 failed tries (15 min, then 1 h, then 24 h) ✓. The numbers come from `GET /security`
+  - New, without a switch (D39): after 10 wrong codes with the right password in 24 hours, codes from the app are refused for a while. A recovery code still works
   - Approve new devices from a trusted one ✓
-  - Block Tor exit IPs ("Uses a daily-updated list of exit nodes") ✓
+  - Block Tor exit IPs ("Uses a daily-updated list of exit nodes") ✓. **Not shown before this check exists** (D39)
   - Leaked-password tripwire ✓
   - Re-confirm risky actions with passkey ✓
-  - **Allowed countries:** Sri Lanka (removable chip) + **Add country**
+  - **Allowed countries:** Sri Lanka (removable chip) + **Add country**. **Not shown before this check exists** (D39)
   - **Session length** 4 hours / **12 hours** / 24 hours
   - **Auto-lock vault when idle** 5 min / **15 min** / 1 hour
-- **Signed-in devices** ("3 active · 1 blocked today"): this device, others with **Sign out**, the **Trusted approver**, and a blocked one with **Ban IP**.
+- **Signed-in devices** ("3 active · 1 blocked today"): this device, others with **Sign out**, the **Trusted approver**, and a blocked one with **Ban IP** (feature 7). The IP of each comes from `GET /sessions`.
 - **API keys** (**New key**): drawn, but built after Gate 4 (Q6). Leave this part out until then.
 
 **API:** `GET|PUT /security`, `GET /security/score`, `POST /security/passkeys`, `DELETE /security/passkeys/{id}`, `POST /security/totp…`, `POST /security/backup-codes`, `PUT /security/password`, `GET|PUT /alerts/channels`, `GET|PUT /alerts/rules`, `POST /alerts/test`, `GET /sessions`, `DELETE /sessions/{id}`, `POST /sessions/revoke-others`, `POST /vault/lock-everywhere`, `POST /security/bans`, `/api-keys`.
@@ -614,7 +615,7 @@ Each one asks for the passkey before it saves.
 | New API key | Name, folder, IP, end date. After Gate 4 (Q6) | `POST /api-keys` |
 | Alert channel | Telegram or webhook. It turns on only after a test message arrives | `PUT /alerts/channels`, `POST /alerts/test` |
 | Ban list | Banned addresses with **Unban**, and **Ban another address** | `GET\|POST /security/bans`, `DELETE /security/bans/{id}` |
-| Add country | Pick a country. "Everywhere else stays blocked." | `PUT /security` |
+| Add country | Pick a country. "Everywhere else stays blocked." **Not shown before the country check exists** (D39) | `PUT /security` |
 
 ### The passkey window and messages (`StepUp`, `Messages`)
 
@@ -663,7 +664,9 @@ Each one asks for the passkey before it saves.
 - **Audit log:** tabs All · Sign-ins · Blocked · Sharing · Files · Keys & settings. Range Today / **Last 7 days** / Last 30 days. Columns: Time · Event (title + detail) · Device & location · Result (OK, Allowed, Approved, Blocked, Failed, plus "Alerted") · Entry hash (`a91f…0c2e`). **Show older entries**.
 - **The page makes the names and the groups** (D37). The log has one entry for each event, and for a file only its id. The page finds the name in the opened vault, and puts five equal entries together as "Wrong password ×5". "Blocked" shows every entry with this result.
 - **"Alerted"** means that the alert for this entry was delivered (D38). While it waits, the page says nothing.
-- Blocked requests have one entry for each address in a period of time, not one for each request. The bar chart and "5 tries" count `login_attempt`.
+- **A blocked address has at most one more entry in 24 hours,** not one for each request (D39). The bar chart and "5 tries" count `login_attempt`.
+- **Very many addresses share one entry an hour,** with the number of addresses and of tries (D39): "Very many addresses tried to sign in · 179 addresses, 712 tries". It has no location.
+- **The location of an entry** is its IP address. `127.0.0.1` means the PC where Enclave runs. The country stays empty until the country check exists.
 - Storage events are listed under "Keys & settings" **(proposed)**: label changed, account not answering, repair started and finished, account removed. One entry for each change, not one for each file.
 
 **API:** `GET /audit`, `POST /audit/verify`, `GET /audit/export`, `GET /activity/summary`, `GET /alerts/unseen`, `PUT /alerts/seen`, `GET /alerts/delivery`, `GET|POST /security/bans`.
@@ -696,3 +699,4 @@ The installed web app (PWA), 390 × 844, with a bottom tab bar. `PhoneApproval` 
 3. **Not on the approved canvas on purpose:** file versions (Q3), "Keep starred files on this device" (Q5), a light theme (Q9) and the S4 form.
 4. **Build in the order of the features.** In feature 12 the Add files window has no "Where to save" yet. It comes in feature 13, because a control that does nothing is worse than none.
 5. **The texts are approved.** Use them as they are. If a text must change, ask the owner.
+6. **No page promises a check that does not exist (D39).** The country and Tor checks are built before anybody else can reach Enclave. Until then leave out: "Only Sri Lanka allowed", "Tor exits blocked", the countries in the setup and in the Security center, and both in the score.

@@ -24,8 +24,9 @@ Enclave is a security product first. This file says what is protected, from whom
 | **Password thief** | Knows the owner password | Password alone never signs in (it needs TOTP too, or a passkey). A correct password with 3 wrong codes in a row triggers the **leaked-password tripwire** |
 | **Phisher** | Fake sign-in page | Passkeys are bound to the real domain and can't be phished. Number matching needs the real screen's number |
 | **Attacker with a new device** | Gets past step 1 somehow | New-device approval on the trusted phone. Deny or a wrong number kills the session, bans the IP and locks the vault everywhere |
-| **Brute force** | Many tries | Per-IP lockouts (5 → 15 min → 1 h → 24 h), rate limits on every public route, a generic error that never says which check failed |
-| **Remote attacker from abroad or Tor** | Sign-in attempts | Country allowlist (GeoLite2) and Tor/VPN/proxy blocking, both checked before credentials |
+| **Brute force** | Many tries | Every try is counted before its calculation. Lockouts for each address (5 → 15 min → 1 h → 24 h). A limit for the whole account: after 10 wrong codes with the right password in 24 hours, codes from the app are refused (D39). Rate limits on the other public routes, and a generic error that never says which check failed |
+| **Stranger with very many addresses** | Fill the log, the mailbox, the memory or the disk | At most 20 addresses in 24 hours get entries of their own, the others one joint entry an hour. Emails are collected. What is counted is deleted after 90 days at the latest. A request is at most 64 KB long (D39) |
+| **Remote attacker from abroad or Tor** | Sign-in attempts | **Not built yet, and a must before anybody else can reach Enclave (D39):** a country allowlist (GeoLite2) and Tor blocking, both checked before credentials. Until then only the owner's own devices can reach it |
 | **Share-link recipient or someone who finds a link** | Open the file | Password (with the link key), expiry, download limit, view-only, email confirmation, lock after 5 wrong passwords, alert on every open, revocation |
 | **Someone at an unlocked, unattended laptop** | Use the open vault | Auto-lock after idle, step-up for risky actions, "Passkey to open" folders, Lock vault everywhere from the phone |
 | **Insider with DB write access** | Hide their tracks | INSERT-only audit table plus a trigger. The hash chain breaks on any edit. The weekly signed head hash is emailed off-server |
@@ -129,8 +130,8 @@ AAD = file_id (16-byte UUID) || chunk_index (uint64 big-endian) || is_last (1 by
 
 ```mermaid
 flowchart TD
-  A[Request to any /auth route] --> G{"Gate checks<br/>IP ban? lockout? country allowed?<br/>Tor/VPN/proxy?"}
-  G -- blocked --> B["403 generic message<br/>every try: login_attempt<br/>one audit event + alert<br/>per address and period"]
+  A[Request that wants a calculation] --> G{"Count the try.<br/>Is this address locked?"}
+  G -- locked --> B["423, and the time that is left<br/>every request: login_attempt<br/>one audit event + alert<br/>per address in 24 hours"]
   G -- ok --> M{Method}
   M -- passkey or security key --> PK["WebAuthn assertion<br/>challenge, signature, UV, sign counter"]
   M -- fallback --> PW["Email, password AND code in one request<br/>(the code of the app, or a recovery code)"]
@@ -147,12 +148,21 @@ flowchart TD
   S --> U["Browser: vault passphrase → Argon2id → unwrap vault key<br/>(passphrase never sent)"]
 ```
 
-**Gate checks.** These run as one FastAPI dependency on every `/auth` route, before any credential is looked at:
+**Before any calculation: count the try (D39).** This holds for every route that lets the server calculate before anybody is signed in: `POST /auth/password`, `POST /auth/recovery-code` and `POST /setup`.
 
-- The IP is not banned and not inside a lockout. Failures are counted in Redis: 5 failures → 15 min, then 1 h, then 24 h.
-- The country is on the allowlist (MaxMind GeoLite2). The IP is not a Tor exit (daily-updated list) and not a known VPN or proxy.
-- A blocked request gets HTTP 403 with a generic message. The response never reveals which rule tripped.
-- **Not every blocked request gets an audit event** (D37). Entries stay forever, so a stranger could make the log longer without end. There is **one audit event, with its alert, for each address in a period of time**, whatever the reason was: a lockout, a ban, the country, Tor or a VPN. Every single try is a row in `login_attempt`, where old rows are deleted.
+- **5 tries for each address, then a lock** of 15 minutes, then 1 hour, then 24 hours. The count is 0 again after a complete sign-in from this address, or after 24 hours without a wrong try. It stands in PostgreSQL, so it also works without Redis.
+- **Counted before the calculation.** Otherwise 50 tries at the same moment would all get through, because none of them is counted yet. A complete sign-in takes its try back. A start of the setup counts like a wrong try, until the setup is finished.
+- **A locked address gets `423` with the time that is left,** without any calculation. Trying again does not make the lock longer. A lock is only for signing in: who is signed in goes on working, and can sign out.
+- **The page hears two numbers:** how many tries are left, and how long the lock lasts. They depend only on the address, never on what was wrong, also when the tripwire fires. Otherwise they would tell that the password was right.
+- **Whose address?** Only Caddy (and Vite while building) may tell the server the address of a visitor, and to Caddy only what stands directly in front of it. The server reads `X-Forwarded-For` from the right side and stops at the first address that is not ours, so nobody can make one up. From IPv6 the whole network (`/64`) counts as one address, because one visitor owns all of it. Only in the network of Tailscale (`fd7a:115c:a1e0::/48`) each address counts by itself.
+- **Later:** a ban (feature 7), and the country and Tor before anybody else can reach Enclave. These answer `403` with a generic message that never says which rule it was.
+
+**What strangers leave behind (D37, D39).** Entries in the log stay forever, so a stranger must not be able to make it longer without end.
+
+- Each new lock makes one audit event with its alert. While an address is blocked, for whatever reason, its requests make at most **one more in 24 hours**.
+- At most **20 addresses in 24 hours** get events of their own. From the next one on there is **one joint event**: at once, and then at most one an hour, with the number of addresses and of tries.
+- A try with the right password always has its own event, until the limit for the whole account is reached.
+- Every request is counted in `login_attempt`, where old rows are deleted.
 
 **Step 1: prove it's you.**
 
@@ -185,6 +195,13 @@ flowchart TD
 - **The way back in:** the old password with a right code, or with a recovery code, opens only one thing: set a new password, which must be different. Everything else stays closed until that is done. Then the owner is signed in, and the count is 0.
 - More wrong codes after the alarm don't end the session in which the owner chooses the new password.
 
+**The limit for the whole account (D39).** A thief with the password and many addresses gets around the limit for one address. So with the right password, only **10 wrong codes in 24 hours** are possible, from all addresses together.
+
+- After that, **codes from the app are not even looked at,** until the first of the ten is 24 hours old. Also a right one is refused. So a thief has a chance of about 1 in 33,000 a day.
+- **The owner always has a way in:** a recovery code still works, and later a passkey, because nobody can guess those. A new password sets the count back to 0.
+- The answer stays the same general "no", after the same work. Only the alert says it: it has no switch and never waits.
+- A wrong recovery code and a used code count too. A refused code counts for the address and for the tripwire, but it does not make this time longer.
+
 **Step-up for risky actions.** These need a passkey check within the last 5 minutes (`require_recent_passkey` dependency, `POST /auth/step-up`):
 
 - Sharing
@@ -207,7 +224,7 @@ Adding a file with a choice, asking "where would this go?", and pausing or resum
   - It only turns on after the owner types a correct code back.
   - **The first-time setup is finished with this first code (D36).** Until then, `POST /setup` may start again: it replaces the unfinished owner and ends its session. After that it is closed for good. An unfinished owner can reach only the setup of the authenticator.
 - **Storage.** The secret is AES-GCM encrypted under the server key. It is never logged and never shown again. Moving to a new phone means setting it up again.
-- **Checking.** The current window is accepted, plus ±1 window for clock drift. A code from an already-used window is refused. Comparison is constant-time, and wrong codes count toward the tripwire and lockouts. When two requests bring the same code at the same moment, the database decides that only one is accepted.
+- **Checking.** The current window is accepted, plus ±1 window for clock drift. A code from an already-used window is refused. Comparison is constant-time, and wrong codes count toward the tripwire, the lockouts and the limit for the whole account. When two requests bring the same code at the same moment, the database decides that only one is accepted.
 - **Recovery codes (canonical: one set of 10).**
   - The Security screen shows "Recovery codes · 8 of 10 left · each works once". This spec treats the backend plan's "backup codes" and the sign-in screen's "recovery code" as **one set of 10 single-use codes**. They work when the authenticator app is unavailable and when the phone isn't nearby for device approval.
   - A recovery code always needs the password too, works once, and a wrong one counts like a wrong code.
@@ -234,18 +251,19 @@ Adding a file with a choice, asking "where would this go?", and pausing or resum
 
 - **Event → entry and alert → worker.** The entry in the log and its alert are saved in the same DB transaction as the action. So an alert can never fire for something that didn't happen, nothing happens without a log entry, and no alert gets lost when Redis, the worker or the mail server is off (D38).
 - **Channels:** email (SMTP), Web Push to the installed app, a Telegram bot and webhooks (Discord, Slack). Each is verified with a test message before use. For email this is the first message, right after the setup. Before the setup is finished, nothing is sent.
-- **Always on, without a switch:** the tripwire, a used recovery code, a new owner password, a new authenticator, a job that failed twice in a row, and the test alert. Signing out sends nothing.
+- **Always on, without a switch:** the tripwire, a used recovery code, a new owner password, a new authenticator, the limit for the whole account (D39), a job that failed twice in a row, and the test alert. Signing out sends nothing.
 - **Rules, each with a switch** (all on at the start, only the daily digest is off):
   - Any sign-in
   - A failure or lockout
-  - A new device, country or network (high priority)
+  - A new device or network, and a new country once the country check exists (high priority)
   - A share link opened
   - An API key used from a new IP
   - The recovery kit downloaded or the vault key changed
   - A storage account stops answering (high priority), with a reminder every day until it is solved
   - An optional daily digest at 08:00
 - **Wrong sign-ins are collected.** The first one sends an email at once, then there is at most one email every 15 minutes, with the number of tries. Tries where the password was right count apart from those where it was wrong, each with its own 15 minutes. So the first try with the right password never waits. An email that is on its way counts too. The tripwire never waits.
-- **What an email says:** what happened, when (in the owner's time zone), and what to do if it was not the owner. The advice fits the moment when the email is sent: after the tripwire, or after a new password, it is a different one. It says when the password was right. It never holds a password, a code, an email address, a file name or **a link**: so an email with a link is a fake.
+- **Locks are collected too (D39),** with 15 minutes of their own. So they never hold back an email about the right password. Very many addresses make one email for each joint entry, at most one an hour.
+- **What an email says:** what happened, when (in the owner's time zone), and what to do if it was not the owner. The advice fits the moment when the email is sent: after the tripwire, or after a new password, it is a different one. It says when the password was right, and when codes from the app are refused also until when, and that a recovery code works. It says from which address it came, with brackets (`203[.]0[.]113[.]7`), so that no mail program makes a link out of it (D39). It never holds a password, a code, an email address, a file name or **a link**: so an email with a link is a fake.
 - **Delivery.** Every alert is tried again, with longer and longer waits, until it is delivered. At worst it comes twice. Delivery status is stored, which drives the "Alert delivery" card.
 - **High priority** (new device, tripwire, account not answering) means: on the phone, the alert also comes through "Do Not Disturb" (feature 8).
 - **Push payloads carry no file names:** only an event type and an id. The app fetches details after opening.
@@ -267,10 +285,10 @@ Adding a file with a choice, asking "where would this go?", and pausing or resum
 Full checklists are in `04-backend.md`, `05-frontend.md` and `08-dev-environment.md`.
 
 - **Server:**
-  - Argon2id password hashes and rate limits on every public route.
+  - Argon2id password hashes. Every try to sign in is counted before its calculation (D39), and the other public routes have rate limits.
   - Envelope-encrypted credentials, and logs scrubbed of secrets.
   - Strict headers from Caddy (CSP, HSTS, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`).
-  - CORS only for the app's own origin, capped request bodies (8 MiB), and locked dependencies (`uv.lock` with hashes, `pip-audit`).
+  - CORS only for the app's own origin, capped request bodies (64 KB, and a larger limit only for the chunks of an upload), and locked dependencies (`uv.lock` with hashes, `pip-audit`).
   - `ruff`, `mypy --strict` and `bandit` in CI. The DB role can't change tables.
   - Non-root, read-only containers with all capabilities dropped. The clock is kept in sync.
 - **Browser:**
@@ -294,3 +312,4 @@ An AI or developer building this must not claim more than this.
    - **A file whose backup was turned off** is lost when its one account closes. The screen says so before the owner chooses it.
 7. **Provider terms of service.** Pooling many free accounts may conflict with a provider's terms, so check Google's and MEGA's current terms (see `11-open-questions.md`).
 8. **The push services** (Apple, Google, Mozilla) see that a notification was sent and when, but not its contents.
+9. **Somebody with very many addresses can be a nuisance (D39).** They can keep the sign-in busy for a while, and with the right password also keep the codes from the app refused. Nobody gets in with that, and a recovery code still works.

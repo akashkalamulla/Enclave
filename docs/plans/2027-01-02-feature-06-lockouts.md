@@ -285,15 +285,15 @@ def next_lock(locks_before: int) -> timedelta:
 
 **Files:** `docs/spec/` 00 to 12, `CLAUDE.md`, `docs/handover.md`
 
-- [ ] **Step 1: Rule 4.** The exception of D39 stands in rule 4 of `00-README.md` itself. The same rule in `CLAUDE.md` and in `09-agent-instructions.md` (twice) says it too.
-- [ ] **Step 2:** D39 at the end of `10-decisions.md`: sections 1 and 12, what it replaces in D3, D36, D37 and D38, and the limits. Then correct every place that says something else. Known so far: 01 (what is there, lines about countries, Tor and the alerts), 02 §2, §6 (403 for every block becomes 423 for a lock, and no Redis), §9, §11, 03 (Redis, the picture of the sign-in), 04 §1, §2, §3.1, §3.7, §3.9, §5, §6, §8, §11, 05 (423), 06 (section 9 of this plan), 07 (features 3, 6, 7, 16, 18), 08 (secrets, Redis), 09, 11 (Q18), 12. Then search once more for `lockout`, `Redis`, `403`, `country`, `Tor`, `MaxMind`, `login_attempt`, `8 MiB`.
-- [ ] **Step 3:** `handover.md`: delete the question and the open point of feature 6. New:
+- [x] **Step 1: Rule 4.** The exception of D39 stands in rule 4 of `00-README.md` itself. The same rule in `CLAUDE.md` and in `09-agent-instructions.md` (twice) says it too.
+- [x] **Step 2:** D39 at the end of `10-decisions.md`: sections 1 and 12, what it replaces in D3, D36, D37 and D38, and the limits. Then correct every place that says something else. Known so far: 01 (what is there, lines about countries, Tor and the alerts), 02 §2, §6 (403 for every block becomes 423 for a lock, and no Redis), §9, §11, 03 (Redis, the picture of the sign-in), 04 §1, §2, §3.1, §3.7, §3.9, §5, §6, §8, §11, 05 (423), 06 (section 9 of this plan), 07 (features 3, 6, 7, 16, 18), 08 (secrets, Redis), 09, 11 (Q18), 12. Then search once more for `lockout`, `Redis`, `403`, `country`, `Tor`, `MaxMind`, `login_attempt`, `8 MiB`.
+- [x] **Step 3:** `handover.md`: delete the question and the open point of feature 6. New:
   - **Before anybody else can reach Enclave, and before the first share link to another person:** the country and Tor checks with the switch "private or public". As a must also in the build plan, at features 16 and 18. Two more points stand there, and nothing is built for them now: **strangers can fill the line of the passwords,** and then the owner hears "busy" for a while. And **nobody cuts off a slow sender:** 300 requests that never finished were all still open through Caddy after 80 seconds. It did no harm (tried on 2027-01-02).
   - **The screens:** no page promises these checks before they exist. `127.0.0.1` means the PC itself. Before the first try, the sign-in page asks `GET /auth/tries`.
   - **7:** `PUT /security`, `ip_ban` and its routes. A ban blocks for `leave_trace` like a lock. A wrong passkey counts as a try, through `counted_try`.
   - **8 and 12:** search by device and by file. **12:** the limit for the pieces.
   - **18:** when something else than Tailscale Serve stands in front of Caddy, the trusted ranges in `ip.py` and in the `Caddyfile` must be exactly that one. And room for about 300 emails a day: three kinds are collected now, at most 96 of each.
-- [ ] **Step 4:** Commit.
+- [x] **Step 4:** Commit.
 
 ### Task 2: Who is asking?
 

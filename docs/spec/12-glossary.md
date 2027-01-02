@@ -25,12 +25,15 @@
 | **File-wrapping key** | Derived from the vault key with HKDF; wraps every file key |
 | **Folder rule / storage rule** | The choice where files live: the normal way, leave one side out, or one chosen primary account (with or without a backup). A folder or a single file can have its own; folders inside follow it unless they set their own |
 | **Gate (build)** | The test that must pass before the next build phase starts |
-| **Gate checks (sign-in)** | Checks before any credential is read: IP ban, lockout, country allowlist, Tor/VPN |
+| **Gate checks (sign-in)** | Checks before any credential is read: is this address locked (D39), from feature 7 on also banned, and later the country and Tor |
 | **HKDF** | A key derivation function used to derive purpose-specific working keys from the vault key |
+| **Joint entry** | One entry in the audit log for the tries of very many addresses together: at once, then at most one an hour (D39) |
 | **KEK (key-encryption key)** | Derived from the passphrase with Argon2id; unwraps the vault key |
 | **Label** | What an account is used for: *storage pool* or *primary account* (the column `role`) |
+| **Limit for the whole account** | 10 wrong codes with the right password in 24 hours, from all addresses together. Then codes from the app are refused for a while, also the right ones. A recovery code still works (D39) |
 | **Live line** | The WebSocket from the server to an open page. It only sends: "there is an alert", "lock", "you are signed out" |
 | **Layout** | How a segment is cut into pieces. Layout 1 cuts every chunk into two halves and works out a third part (D29) |
+| **Lock of an address (lockout)** | After 5 wrong tries nobody can sign in from this address for 15 minutes, then for 1 hour, then for 24 hours (D39). It has nothing to do with the lock of the vault |
 | **Lock everywhere** | A server broadcast that makes every open browser drop its keys at once |
 | **Main pool** | All connected cloud accounts together: the storage pool and the primary accounts |
 | **Manifest** | Per-file record: wrapped file key, encrypted name, chunk count, segment and piece info, chunk hashes |
@@ -43,6 +46,7 @@
 | **Passkey** | A WebAuthn credential (Touch ID, Windows Hello, a phone or a security key) bound to the site; phishing-resistant |
 | **Passkey to open** | A folder setting that requires a fresh passkey to list, download or share anything inside, even when the vault is open |
 | **Piece** | One of the 3 erasure-coded parts of a segment, stored on one account under a random name. The table `piece` also holds full copies |
+| **Place in the log** | One of 20. Only an address that has one gets entries of its own. It keeps the place until its last own entry is 24 hours old (D39) |
 | **Placement engine** | One function, `plan_places`, that decides every place: for uploads, moves, label changes, removals and repairs. It follows the choice, the labels, health, room, the safety rule and the order |
 | **Primary account** | An account that is kept apart, like the main or the office Drive. Used when the owner chooses it, or when the storage pool can't take a normal file |
 | **PWA** | Progressive web app; the phone app is Enclave installed to the Home Screen |

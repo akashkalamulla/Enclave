@@ -44,7 +44,7 @@ These apply from the first line of code. If any instruction anywhere conflicts w
 1. **Zero-knowledge.** The server, workers, database and cloud providers never see plaintext file contents, file names, folder names, Recent history, the vault passphrase, the vault key or any file key. All of that is encrypted and decrypted **only in the browser**, inside one dedicated crypto Web Worker.
 2. **Nothing key-shaped or decrypted is stored persistently in the browser.** That rules out `localStorage`, `sessionStorage`, IndexedDB, service-worker caches and logs. A refresh means unlocking again.
 3. **Strict sign-in.** Passkey (or password + TOTP together), then new-device approval by number matching on a trusted phone, then the vault passphrase in the browser. There is no single-factor path.
-4. **Every security-relevant event is written to the hash-chained audit log in the same DB transaction as the action, then alerted.** The audit table is INSERT-only.
+4. **Every security-relevant event is written to the hash-chained audit log in the same DB transaction as the action, then alerted.** The audit table is INSERT-only. **One exception (D39):** tries to sign in from addresses without a place in the log are counted in the same transaction, and the log gets one joint entry for them.
 5. **Risky actions need step-up:** a fresh passkey check within the last 5 minutes. Risky actions are sharing, deleting forever, adding storage, changing rules, security settings and key changes.
 6. **Secrets live in files** (Docker secrets under `secrets/`), never in code, git, environment variables or the database.
 7. **Never log** secrets, tokens, cookies, passwords, email addresses or file names.
