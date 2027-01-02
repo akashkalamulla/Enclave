@@ -66,6 +66,8 @@ mypy_path = ["src", "tests", "alembic"]
 explicit_package_bases = true
 
 [tool.pytest.ini_options]
+# When a check on GitHub is red, docker/failed_tests.py makes public notes from this report
+addopts = "--junitxml=/tmp/pytest.xml"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["tests"]
