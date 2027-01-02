@@ -8,6 +8,7 @@ import sys
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 import database
@@ -22,6 +23,8 @@ from helpers import SETTINGS, Sql, happens, until
 from pydantic import SecretStr
 from redis.asyncio import Redis
 from signing_in import NO, sign_in
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 from worker import running_worker, worker_settings
 
 from enclave import queue as the_queue
@@ -215,6 +218,11 @@ async def failures(sql: Sql) -> tuple[int, int]:
     return (found[0][0] if found else 0), entries
 
 
+async def is_told(sql: Sql) -> bool:
+    """The owner has an entry about it. This one stays, also when everything works again."""
+    return (await failures(sql))[1] == 1
+
+
 @pytest.mark.usefixtures("quick")
 async def test_a_dead_mail_server_makes_one_entry_until_everything_is_delivered(
     app: FastAPI, settings: WorkerSettings, mail: FakeMailServer, now: WorkerClock, sql: Sql
@@ -289,6 +297,43 @@ async def test_one_email_that_is_always_refused_makes_one_entry_too(
 # Our own code has a bad day
 
 
+class BreaksTwice:
+    """A bug that hits the first two looks. It needs no email for that, so it hits at once."""
+
+    def __init__(self) -> None:
+        self._looks = 0
+        self.third_look_is_done = asyncio.Event()
+
+    async def __call__(self, parts: SendingParts) -> Sent:
+        self._looks += 1
+        if self._looks <= 2:
+            raise ValueError("holiday.jpg")
+        sent = await deliver_alerts(parts)
+        self.third_look_is_done.set()
+        return sent
+
+
+@pytest.mark.usefixtures("quick")
+async def test_a_good_look_that_overtakes_hides_no_failure(
+    settings: WorkerSettings,
+    now: WorkerClock,
+    sql: Sql,
+    migrator: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No look waits for the older ones. Two have failed here, and the third one is done before they can
+    write that down."""
+    monkeypatch.setattr(the_postman, "deliver_alerts", bug := BreaksTwice())
+    await sql("INSERT INTO timed_job (name) VALUES ('deliver_alerts')")
+    async with migrator.connect() as somebody_else:
+        await somebody_else.execute(text("SELECT FROM timed_job FOR UPDATE"))
+        async with running_worker(settings, now):
+            async with asyncio.timeout(PATIENCE):
+                await bug.third_look_is_done.wait()
+            await somebody_else.rollback()
+            await until(partial(is_told, sql))
+
+
 @pytest.mark.usefixtures("quick")
 async def test_a_bug_in_the_sending_gets_a_code_and_the_worker_goes_on(
     app: FastAPI,
@@ -300,23 +345,16 @@ async def test_a_bug_in_the_sending_gets_a_code_and_the_worker_goes_on(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """It hits as soon as the worker looks. So no email was tried, and it counts anyway."""
-    runs = 0
-
-    async def breaks_twice(parts: SendingParts) -> Sent:
-        nonlocal runs
-        runs += 1
-        if runs <= 2:
-            raise ValueError("holiday.jpg")
-        return await deliver_alerts(parts)
-
-    monkeypatch.setattr(the_postman, "deliver_alerts", breaks_twice)
+    monkeypatch.setattr(the_postman, "deliver_alerts", BreaksTwice())
     async with running_worker(settings, now), asyncio.timeout(PATIENCE):
         await mail.took_one.wait()
     # Twice in a row is an alert, like for every other job. The email about it is the first that works again
     assert mail.subjects == ["A job did not work"]
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    (bug,) = [line for line in lines if line["event"] == "deliver_alerts_failed"]
-    assert bug["kind"] == "ValueError" and bug["ref"].startswith("E-")
+    # Mostly it is one line. A good look that overtakes the second bug makes it two, with the same code
+    bugs = [line for line in lines if line["event"] == "deliver_alerts_failed"]
+    ((kind, ref),) = {(bug["kind"], bug["ref"]) for bug in bugs}
+    assert kind == "ValueError" and ref.startswith("E-")
     assert "holiday" not in json.dumps(lines)
 
 
@@ -341,9 +379,6 @@ async def test_a_bug_with_one_email_counts_each_time_that_this_email_is_tried(
     async def is_noted() -> bool:
         return await failures(sql) == (1, 0)
 
-    async def is_told() -> bool:
-        return (await failures(sql))[1] == 1
-
     monkeypatch.setattr(the_postman, "deliver_alerts", breaks_after_a_try)
     async with running_worker(settings, now):
         await happens(app, Kind.TEST_ALERT)
@@ -351,7 +386,7 @@ async def test_a_bug_with_one_email_counts_each_time_that_this_email_is_tried(
         await asyncio.sleep(0.2)
         assert await is_noted()
         now.forward(MINUTE)
-        await until(is_told)
+        await until(partial(is_told, sql))
 
 
 @pytest.mark.usefixtures("quick")
