@@ -436,4 +436,7 @@ def next_lock(locks_before: int) -> timedelta:
 - [x] **Step 1:** `clean-code` over the whole branch. Repair what it finds.
 - [x] **Step 2:** Every command under "All checks" in `README.md` ends with 0. `api/openapi.json` is up to date.
 - [x] **Step 3:** `docs/features/06-lockouts.md` with its part "Skills" and "What is different from the plan", the box in `docs/plans/backend.md`, the line "Now" in `README.md`. Delete the gaps of feature 6 in `handover.md` that are closed. Commit.
-- [ ] **Step 4:** Look through everything that goes out: no secrets, no email addresses, no names of other projects, nothing about the PC. Push, wait for green, merge into `dev`, wait for green again, and write down the owner's test.
+- [x] **Step 4:** Look through everything that goes out: no secrets, no email addresses, no names of other projects, nothing about the PC. Write down the owner's test.
+- [x] **Step 5:** The first check on GitHub was red. Find the cause, repair it with a test that failed first, and run everything again. What it was stands in the note, under "What is different from the plan".
+
+The next steps have no box, because git and GitHub show them: push, green, merge into `dev`, green, the owner's test, the owner's yes, `production`.

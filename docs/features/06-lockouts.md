@@ -129,10 +129,11 @@ Who tries to sign in and is wrong five times has to wait: 15 minutes, then 1 hou
 
 ## Tests added
 
-- **server (467 new, 1535 together):** two days of one address, without waiting; 50 tries at the same moment; every kind of "no" with the same answer and the same commands, also try number five, code number ten and the tripwire; an error in the middle, and a browser that goes away; ten wrong codes from ten addresses, and five more at the same moment; 200 addresses: 20 with entries, one joint entry, and no try gets lost; every text of every email, also your right password among ten wrong ones; who may name an address, with made-up lists; a request that is one byte too long, with and without its size; the function that deletes, called by a server that somebody has taken over; more than 10,000 old rows; each midnight of a year in every time zone; the try-it command, also with a broken rule.
+- **server (468 new, 1536 together):** two days of one address, without waiting; 50 tries at the same moment; every kind of "no" with the same answer and the same commands, also try number five, code number ten and the tripwire; an error in the middle, and a browser that goes away; ten wrong codes from ten addresses, and five more at the same moment; 200 addresses: 20 with entries, one joint entry, and no try gets lost; every text of every email, also your right password among ten wrong ones; who may name an address, with made-up lists; a request that is one byte too long, with and without its size; the function that deletes, called by a server that somebody has taken over; more than 10,000 old rows; each midnight of a year in every time zone; the try-it command, also with a broken rule.
 - **Docker helpers (1 new, 71 together):** the server must have no open port.
 - **Robot browser (1 new):** five wrong tries through the real Caddy lock one address, and another one still has five. Seen failing without the line in the `Caddyfile`.
-- **179 rules were broken on purpose, one after another.** Three were not noticed at first: `delete_old_rows()` was tested with only one of its four tables, and nobody looked at its search path. Now every one of the 179 is noticed.
+- **186 rules were broken on purpose, one after another.** Three were not noticed at first: `delete_old_rows()` was tested with only one of its four tables, and nobody looked at its search path. Now every one of the 186 is noticed.
+- **All server tests also ran two times on a PC that stands still:** every few seconds, all parts stopped for 2.5 seconds. Two tests expected a quick PC without a need, and are repaired. A third one measures a real promise, so it stays as it is: the health check answers within 3 seconds.
 
 All commands are in `README.md` under "All checks".
 
@@ -149,7 +150,7 @@ All commands are in `README.md` under "All checks".
 | clean-code | How a try changes the counts of the owner is a value of its own now (`WrongCodes.after`), because one function did three things. The review of the whole branch found no mistake in the logic |
 | superpowers:executing-plans | A diary of my decisions. The next part comes from it |
 | superpowers:test-driven-development | A test with a clock that steps back failed: one address was counted many times in the joint entry. Now the row remembers after which joint entry it was counted, and no clock is asked |
-| superpowers:systematic-debugging | Two real mistakes, found by measuring. With my first idea alone, both would still be there. They are the first two points of the next part |
+| superpowers:systematic-debugging | Three real mistakes, found by measuring. With my first ideas alone, all three would still be there. They are the first three points of the next part |
 | superpowers:verification-before-completion | I ran the whole list "All checks" and not only the short one. So I saw 8 wrong types in the tests, which `mypy src` does not look at |
 
 The review of the branch was done by the same Claude that wrote it.
@@ -158,6 +159,7 @@ The review of the branch was done by the same Claude that wrote it.
 
 - **The tries are also decided one after the other, and they wait for that in the memory of the server.** The plan had a limit only for the counting. The first real run of the script found the gap: at the end, each try waited for the row of the owner and kept a connection. So 200 addresses took all ten connections, three quarters of the time. D39 says it now.
 - **`delete_old_rows()` chooses the old rows only once, and never compares them one by one.** A test failed once and then passed four times. The cause: after a night with very many rows, PostgreSQL believed that the tables were nearly empty. Then it needed 19 seconds for 10,000 rows, and it deleted more than it should. After a real flood, the nightly job could have failed for ever.
+- **The alert "A job did not work" can't get lost any more.** The first check of this branch on GitHub was red, although all tests were green on the PC. Only somebody who signs in there can read why. So I let GitHub run all tests again and again. After 61 green runs one was red, and this one could say why: each look of the worker for new emails is on its own, and a good look was faster than the note about a failed one. In the test that was only one line too many in the log. But in the same way, an alert about two failures in a row could get lost. This mistake is from feature 5. Now a failure is counted at the moment when it happens.
 - **A lock can't be opened by a caller that forgets to ask.** The function that counts gives a locked address back as it is.
 - **A lock counts only as long as its last try does.** With a clock that was 5 hours and 30 minutes ahead, a lock of 15 minutes would still have lasted nearly 6 hours.
 - **Who has left the line of the passwords can't calculate any more.** So a later feature can't get around the line by mistake.
