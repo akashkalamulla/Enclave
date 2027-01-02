@@ -5,6 +5,7 @@ localhost. So the cookie of the server stays as strict as it is, and this browse
 """
 
 import json
+import ssl
 from collections.abc import Mapping
 from http.cookies import Morsel, SimpleCookie
 from ipaddress import IPv4Network
@@ -17,6 +18,11 @@ CSRF_COOKIE = "__Host-enclave_csrf"
 
 # A network that is only for measuring. Nobody in the internet has an address in it
 _ADDRESSES = IPv4Network("198.18.0.0/15").hosts()
+
+# Made only once, like in a real browser: it reads a few hundred certificates from the disk
+_CERTIFICATES = ssl.create_default_context()
+# A real browser waits even longer. With very many strangers in the line, an answer can take a while
+_PATIENCE_SECONDS = 30
 
 
 class WeakCookie(AssertionError):
@@ -75,7 +81,7 @@ class Browser:
 
     def _client(self) -> httpx2.AsyncClient:
         if isinstance(self._server, str):
-            return httpx2.AsyncClient(base_url=self._server)
+            return httpx2.AsyncClient(base_url=self._server, verify=_CERTIFICATES, timeout=_PATIENCE_SECONDS)
         return httpx2.AsyncClient(
             transport=httpx2.ASGITransport(app=self._server), base_url="http://enclave.test"
         )

@@ -45,6 +45,15 @@ async def rebuild() -> None:
     await engine.dispose()
 
 
+async def change(*commands: str) -> None:
+    """With the strong role, and saved. For what the server may not do, for example to make a row older."""
+    engine = make_engine(address("db_migrate_url"))
+    async with engine.begin() as connection:
+        for one in commands:
+            await connection.execute(text(one))
+    await engine.dispose()
+
+
 async def empty(engine: AsyncEngine) -> None:
     """Delete all rows, but keep the tables. Only for tests, so the guard of the audit log steps aside."""
     tables = [f'"{table}"' for table in await _tables(engine) if table != "alembic_version"]

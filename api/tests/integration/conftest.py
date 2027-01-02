@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 import database
+import httpx2
 import pyotp
 import pytest
 import redis_server
@@ -16,12 +17,13 @@ from pydantic import SecretStr
 from redis.asyncio import Redis
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
-from tries import looking
+from tries import looking, mail_worker, mailbox
 
 from enclave.auth.passwords import Passwords
 from enclave.auth.recovery import new_set
 from enclave.db import make_engine
 from enclave.main import create_app
+from enclave.worker import postman, program
 
 
 @pytest.fixture
@@ -173,6 +175,32 @@ def an_enclave_that_stays(_migrated: None, monkeypatch: pytest.MonkeyPatch) -> I
     monkeypatch.setattr(looking, "fingerprint_of_enclave", fingerprint)
     yield
     asyncio.run(database.rebuild())
+
+
+@pytest.fixture
+def quick_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For a script of the owner. The worker looks all the time, so the script waits less.
+    The owner sees it with the real times."""
+    monkeypatch.setattr(postman, "LOOK_SECONDS", 0.2)
+    monkeypatch.setattr(program, "TICK_SECONDS", 0.2)
+    monkeypatch.setattr(mail_worker, "A_MOMENT", 0.8)
+
+
+@pytest.fixture
+def made_up_addresses(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Every email address that a script has made up, the first one first. At the end, all emails to them
+    are deleted again: it is the owner's own test mailbox."""
+    taken: list[str] = []
+    real = mailbox.new_address
+
+    def noted() -> str:
+        taken.append(real())
+        return taken[-1]
+
+    monkeypatch.setattr(mailbox, "new_address", noted)
+    yield taken
+    for address in taken:
+        httpx2.delete(f"{mailbox.API}search", params={"query": f'to:"{address}"'}).raise_for_status()
 
 
 @pytest.fixture

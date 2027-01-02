@@ -78,8 +78,8 @@ class Owner:
             if answer.status_code != 422:
                 break
             self._report.say("Enclave wants 12 to 200 signs. Once more.")
-        self._came(answer, "201", "The owner is made")
-        self._came(
+        self._report.answered(answer, "201", "The owner is made")
+        self._report.answered(
             await self._browser.get("/sessions"),
             "403 setup_not_finished",
             "Before the first code, all else is closed",
@@ -96,55 +96,61 @@ class Owner:
                 break
             self._report.say("Enclave says no to this code. Once more.")
             self._report.say("If that happens again and again: is the clock of your phone set by itself?")
-        self._came(answer, "200", "The setup is finished")
+        self._report.answered(answer, "200", "The setup is finished")
         self._recovery_codes = answer.json().get("recovery_codes", [])
         self._report.came_out(
             len(self._recovery_codes) == 10, f"You get 10 recovery codes, like {self._recovery_codes[0]}"
         )
         again = await self._new_browser().post("/setup", {"email": EMAIL, "password": "a thief was here"})
-        self._came(again, "409 setup_closed", "Somebody starts the setup again: it is closed for good")
+        self._report.answered(
+            again, "409 setup_closed", "Somebody starts the setup again: it is closed for good"
+        )
 
     async def signs_in(self) -> None:
         self._report.step("You sign in. Wait until your app shows a NEW code: the last one is used.")
         self._browser = self._new_browser()
         answer = await self._sign_in(self._browser, self._ask_for_a_new_code())
-        self._came(answer, "200 done", "Email, password and code are right, and you are in")
-        self._came(await self._browser.get("/sessions"), "200", "Your list of sessions opens")
+        self._report.answered(answer, "200 done", "Email, password and code are right, and you are in")
+        self._report.answered(await self._browser.get("/sessions"), "200", "Your list of sessions opens")
 
     async def is_refused(self) -> None:
         self._report.step("Now I try what must not work. The password is right each time but once.")
         used = await self._sign_in(self._new_browser(), self._last_code)
-        self._came(used, "401 wrong_sign_in", "The same code once more")
+        self._report.answered(used, "401 wrong_sign_in", "The same code once more")
         wrong = await self._sign_in(self._new_browser(), self._app.wrong_code())
-        self._came(wrong, "401 wrong_sign_in", "A wrong code")
+        self._report.answered(wrong, "401 wrong_sign_in", "A wrong code")
         password = await self._sign_in(
             self._new_browser(), self._app.wrong_code(), password="not yours at all"
         )
-        self._came(password, "401 wrong_sign_in", "A wrong password")
+        self._report.answered(password, "401 wrong_sign_in", "A wrong password")
         self._report.came_out(
             used.content == wrong.content == password.content,
             "The three answers are exactly the same, so a thief learns nothing",
         )
         alone = await self._new_browser().post("/auth/password", {"email": EMAIL, "password": self._password})
-        self._came(alone, "422 validation_failed", "The password alone, without a code")
-        self._came(await self._browser.get("/sessions"), "200", "You are still in: a mistake is no alarm")
+        self._report.answered(alone, "422 validation_failed", "The password alone, without a code")
+        self._report.answered(
+            await self._browser.get("/sessions"), "200", "You are still in: a mistake is no alarm"
+        )
 
     async def types_three_wrong_codes(self) -> None:
         self._report.step("The tripwire: 3 wrong codes in a row, with the right password.")
         second = self._new_browser()
-        self._came(
+        self._report.answered(
             await self._recover(second, 0), "200 done", "I sign in on a second device, with a recovery code"
         )
         await self._count_is(0, "A complete sign-in begins the count again")
         for count in (1, 2, 3):
-            self._came(
+            self._report.answered(
                 await self._sign_in(self._new_browser(), self._app.wrong_code()),
                 "401 wrong_sign_in",
                 f"Wrong code number {count}",
             )
             await self._count_is(count, "The database counts")
-        self._came(await self._browser.get("/sessions"), "401 signed_out", "Your browser is signed out")
-        self._came(await second.get("/sessions"), "401 signed_out", "The second device too")
+        self._report.answered(
+            await self._browser.get("/sessions"), "401 signed_out", "Your browser is signed out"
+        )
+        self._report.answered(await second.get("/sessions"), "401 signed_out", "The second device too")
         ((must_change, sessions),) = await self._look(
             "SELECT must_change_password, (SELECT count(*) FROM session WHERE revoked_at IS NULL) FROM owner"
         )
@@ -156,28 +162,32 @@ class Owner:
     async def finds_the_way_back(self) -> None:
         self._report.step("The way back in: your old password and a NEW code from your app.")
         answer = await self._sign_in(self._browser, self._ask_for_a_new_code())
-        self._came(answer, "200 new_password", "You are in, but only for one thing")
-        self._came(
+        self._report.answered(answer, "200 new_password", "You are in, but only for one thing")
+        self._report.answered(
             await self._browser.get("/sessions"), "403 new_password_needed", "Everything else is closed"
         )
         same = await self._browser.put("/security/password", {"new_password": self._password})
-        self._came(same, "400 same_password", "The same password again")
+        self._report.answered(same, "400 same_password", "The same password again")
         while True:
             new = self._hands.type_password("Another test password (you don't see it)")
             answer = await self._browser.put("/security/password", {"new_password": new})
             if answer.status_code not in (400, 422):
                 break
             self._report.say("It must be another one than before, with 12 to 200 signs. Once more.")
-        self._came(answer, "200 done", "The new password is saved, and you are in")
-        self._came(await self._browser.get("/sessions"), "200", "Your list of sessions opens again")
+        self._report.answered(answer, "200 done", "The new password is saved, and you are in")
+        self._report.answered(
+            await self._browser.get("/sessions"), "200", "Your list of sessions opens again"
+        )
         self._password = new
         await self._count_is(0, "The count begins again")
 
     async def uses_a_recovery_code(self) -> None:
         self._report.step("You have no phone at hand: one recovery code, with the new password.")
         answer = await self._recover(self._new_browser(), 1)
-        self._came(answer, "200 done", f"It signs you in. {answer.json().get('codes_left')} codes are left")
-        self._came(
+        self._report.answered(
+            answer, "200 done", f"It signs you in. {answer.json().get('codes_left')} codes are left"
+        )
+        self._report.answered(
             await self._recover(self._new_browser(), 1),
             "401 wrong_sign_in",
             "The same recovery code once more",
@@ -206,14 +216,6 @@ class Owner:
     async def _recover(self, browser: Browser, number: int) -> httpx2.Response:
         fields = {"email": EMAIL, "password": self._password, "recovery_code": self._recovery_codes[number]}
         return await browser.post("/auth/recovery-code", fields)
-
-    def _came(self, answer: httpx2.Response, expected: str, words: str) -> None:
-        """`expected` is the number of the answer, and its word if it has one: "401 wrong_sign_in"."""
-        body = answer.json() if answer.content else {}
-        said = str(answer.status_code)
-        if isinstance(body, dict):
-            said = " ".join([said, *(body[name] for name in ("code", "next") if name in body)])
-        self._report.came_out(said == expected, f"{words}. [{said}]")
 
     async def _count_is(self, expected: int, words: str) -> None:
         ((count,),) = await self._look("SELECT wrong_codes FROM owner")

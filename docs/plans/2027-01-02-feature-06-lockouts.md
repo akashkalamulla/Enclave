@@ -428,8 +428,8 @@ def next_lock(locks_before: int) -> timedelta:
 
 **Files:** `api/tests/tries/lockouts.py` (new), `try_it.py`, `test_try_lockouts.py` (new), `tries/server.py`, `tries/alerts.py`
 
-- [ ] **Step 1:** The steps of section 10, each with what came out. A test runs it from start to end, and a second one sees that it says WRONG when a rule is broken. `try_it.py` 2 to 5 still say OK.
-- [ ] **Step 2:** Run it in `enclave-dev`, read the emails at `http://localhost:8025`, commit.
+- [x] **Step 1:** The steps of section 10, each with what came out. A test runs it from start to end, and a second one sees that it says WRONG when a rule is broken. `try_it.py` 2 to 5 still say OK.
+- [x] **Step 2:** Run it in `enclave-dev`, read the emails at `http://localhost:8025`, commit.
 
 ### Task 14: Look over everything, and the note
 
