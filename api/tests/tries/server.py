@@ -24,7 +24,9 @@ def running_server(clock: Callable[[], float]) -> Iterator[str]:
     app.state.clock = clock
     # Between the words for the owner, only its errors are interesting
     structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.ERROR))
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None))
+    # Like the real one: only enclave/ip.py decides who may tell the address of a visitor
+    config = uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None, proxy_headers=False)
+    server = uvicorn.Server(config)
     thread = Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:

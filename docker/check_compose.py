@@ -48,6 +48,8 @@ def _problems_of_one(name: str, service: dict[str, Any], real_build: bool) -> li
             found.append(f"{variable} looks like a secret in an environment variable, use a file")
     if real_build and "ENCLAVE_TEST_DB" in environment:
         found.append("ENCLAVE_TEST_DB makes the test database, and the real build must not have one")
+    if name == "api" and service.get("ports"):
+        found.append("it has an open port. Who goes past Caddy can make up any address, and is never locked out")
     if name == "worker" and service.get("restart") != "on-failure":
         found.append("it needs restart: on-failure. Otherwise it stays dead, and then no alert can say that")
     return found + _problems_of_secrets(name, service, real_build)

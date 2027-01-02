@@ -301,10 +301,10 @@ def next_lock(locks_before: int) -> timedelta:
 
 **Produces:** `THIS_PC = "127.0.0.1"`; `counted_ip(text: str) -> str | None` (empty: this is no address); `ip_of(peer: str | None, forwarded: Sequence[str]) -> str`; `VisitorIp = Annotated[str, Depends(...)]`; `Browser(server, ip: str | None = None)`, without one each browser gets its own from `198.18.0.0/15`
 
-- [ ] **Step 1: Tests first, the walk.** `ip_of("172.18.0.5", ["100.101.102.103, 172.18.0.1"])` is the phone. A visitor that is connected directly and sends the header: only the connection counts. `"6.6.6.6, 203.0.113.7, 172.18.0.1"`: `203.0.113.7`, never `6.6.6.6`. Only ours, no header, an empty one, rubbish before the gateway: `THIS_PC`. Two header lines count as one. `::ffff:172.18.0.1` is ours.
-- [ ] **Step 2: Tests first, the form.** `2001:db8:1:2:3:4:5:6` and `2001:db8:1:2::9` are the same `2001:db8:1:2::/64`. Two addresses in `fd7a:115c:a1e0::/48` are two. `::ffff:203.0.113.7` is `203.0.113.7`. `"203.0.113.7:80"`, `"abc"` and `""` are none.
-- [ ] **Step 3: Tests first, the rule.** `check_compose.py` complains when `api` has an open port.
-- [ ] **Step 4:** Write it. Caddy trusts the three ranges, Vite gets `xfwd`, uvicorn `--no-proxy-headers`. Commit. If the whole way is right, task 5 shows by hand, and task 9 with the robot browser.
+- [x] **Step 1: Tests first, the walk.** `ip_of("172.18.0.5", ["100.101.102.103, 172.18.0.1"])` is the phone. A visitor that is connected directly and sends the header: only the connection counts. `"6.6.6.6, 203.0.113.7, 172.18.0.1"`: `203.0.113.7`, never `6.6.6.6`. Only ours, no header, an empty one, rubbish before the gateway: `THIS_PC`. Two header lines count as one. `::ffff:172.18.0.1` is ours.
+- [x] **Step 2: Tests first, the form.** `2001:db8:1:2:3:4:5:6` and `2001:db8:1:2::9` are the same `2001:db8:1:2::/64`. Two addresses in `fd7a:115c:a1e0::/48` are two. `::ffff:203.0.113.7` is `203.0.113.7`. `"203.0.113.7:80"`, `"abc"` and `""` are none.
+- [x] **Step 3: Tests first, the rule.** `check_compose.py` complains when `api` has an open port.
+- [x] **Step 4:** Write it. Caddy trusts the three ranges, Vite gets `xfwd`, uvicorn `--no-proxy-headers`. Commit. If the whole way is right, task 5 shows by hand, and task 9 with the robot browser.
 
 ### Task 3: The longest size of a request
 

@@ -9,7 +9,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // The browser knows only this address. So cookies and passkeys work as they will behind Caddy.
-    proxy: { '/api': { target: 'http://api:8000', ws: true } },
+    // xfwd: Vite tells the server the address of the visitor, as Caddy does.
+    proxy: { '/api': { target: 'http://api:8000', ws: true, xfwd: true } },
     // Windows does not tell Docker about a saved file, so Vite looks by itself
     watch: { usePolling: true, interval: 300 },
   },
