@@ -25,7 +25,7 @@ class Interrupted(Passwords):
                 await meanwhile()
             return await calculate(text)
 
-        place.hash = hash
+        place.hash = hash  # type: ignore[method-assign]
         return place
 
 
@@ -47,7 +47,7 @@ class Held(Passwords):
             await self.go.wait()
             return await calculate(text, hashed)
 
-        place.fits = fits
+        place.fits = fits  # type: ignore[method-assign]
         return place
 
     async def until_asked(self, count: int) -> None:

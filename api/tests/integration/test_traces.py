@@ -114,7 +114,7 @@ def test_every_midnight_is_a_border_wherever_the_owner_lives() -> None:
 
 async def leaves(app: FastAPI, kind: Kind = Kind.SIGN_IN_REFUSED, ip: str = HERE, **other: Any) -> None:
     """Somebody who is not signed in has done this, in a request of its own. Normally a wrong password."""
-    more = {"method": AuthMethod.APP_CODE, "reason": Mistake.WRONG_PASSWORD} | other
+    more: dict[str, Any] = {"method": AuthMethod.APP_CODE, "reason": Mistake.WRONG_PASSWORD} | other
     async with app.state.sessions.begin() as session:
         await leave_trace(session, ip, kind, **more)
 

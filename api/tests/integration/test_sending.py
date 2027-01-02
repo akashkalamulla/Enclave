@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from enum import StrEnum
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import database
@@ -47,7 +47,7 @@ class World:
     server: FakeMailServer
     clock: WorkerClock
 
-    async def happens(self, kind: Kind, *, ip: str | None = None, **details: StrEnum | int) -> None:
+    async def happens(self, kind: Kind, *, ip: str | None = None, **details: Any) -> None:
         async with self.parts.sessions.begin() as session:
             await record_event(session, kind, Actor.UNKNOWN, ip, **details)
 

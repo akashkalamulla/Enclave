@@ -131,8 +131,9 @@ async def test_starting_again_replaces_the_unfinished_owner(app: FastAPI, clock:
         assert (answer.status_code, answer.json()) == SIGNED_OUT
     assert await confirm(first, old_phone.code()) == SIGNED_OUT
     assert await confirm(second, old_phone.code()) == WRONG
-    fresh = ("ben@example.com", None, 0, [])
-    assert await sql("SELECT email, totp_secret_enc, wrong_codes, wrong_code_times FROM owner") == [fresh]
+    assert await sql("SELECT email, totp_secret_enc, wrong_codes, wrong_code_times FROM owner") == [
+        ("ben@example.com", None, 0, [])
+    ]
     assert (await confirm(second, (await scanned(second, clock)).code()))[0] == 200
 
 

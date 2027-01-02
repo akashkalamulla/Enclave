@@ -202,8 +202,9 @@ async def test_twenty_mixed_tries_at_once_never_wait_for_each_other_for_ever(
             recover(Browser(app, ip), recovery_codes[number]),
         )
     ]
-    async with asyncio.timeout(60):
-        *answers, _ = await asyncio.gather(*tries, write_joint_entry(app.state.sessions))
+    async with asyncio.timeout(60), asyncio.TaskGroup() as worker:
+        worker.create_task(write_joint_entry(app.state.sessions))
+        answers = await asyncio.gather(*tries)
     assert {status for status, _ in answers} <= {200, 401, 423}
     assert await sql("SELECT sum(tries) FROM login_attempt") == [(20,)]
 
