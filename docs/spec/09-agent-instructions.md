@@ -117,7 +117,7 @@ Personal zero-knowledge cloud vault (FastAPI + React, Docker). Spec: docs/plan.m
 ## Commands
 - Start: docker compose up --build
 - API tests: docker compose exec api pytest
-- Lint: docker compose exec api ruff check . && docker compose exec api mypy src
+- Lint: docker compose exec api ruff check . && docker compose exec api mypy
 - Web tests: docker compose exec web npm test
 - Types and lint (web): docker compose exec web npm run typecheck && docker compose exec web npm run lint
 - E2E: docker compose exec web npx playwright test

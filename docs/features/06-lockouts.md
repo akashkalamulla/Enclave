@@ -171,6 +171,31 @@ The review of the branch was done by the same Claude that wrote it.
 
 The decisions of the owner are D39 in `docs/spec/10-decisions.md`.
 
+## After the test: a red check explains itself
+
+Two small things came after your test of this feature, on the branch `fix/06-red-checks-explain-themselves`. Both are your decisions of 2027-01-02.
+
+- **A red check on GitHub says which tests failed, and why.** The tests of the server, of the page and of the robot browser write a report now. When a check is red, its last step makes short notes from it (`docker/failed_tests.py`). They stand on the page of the run under "Annotations", and everybody can read them without an account.
+- **No secret gets into a note.** Before anything else, the script hides every secret from the files in `secrets/`, also where only 8 signs of one are left. In a reason it also hides what looks like a key, a session, a hash, a recovery code or an email address. If it finds no secrets that it must hide, it makes no note at all.
+- **The line "Lint" in `CLAUDE.md` is plain `mypy` now,** as on GitHub. So it also looks at the tests and the migrations.
+
+You can try it without GitHub. This makes a test that fails with the real password of your building copy in its reason, and shows the note of it. In place of the password stands `***`:
+
+```powershell
+Set-Content api\tests\unit\test_red.py "def test_red() -> None:`n    assert open('/run/secrets/db_app_url').read() == 'nothing'"
+docker compose exec -T api pytest -q tests/unit/test_red.py | Out-Null
+docker compose exec -T api cat /tmp/pytest.xml | docker compose run --rm -T tools python /docker/failed_tests.py
+Remove-Item api\tests\unit\test_red.py
+```
+
+18 new Docker helper tests (89 together) look after it. 48 rules were broken on purpose, one after another, and all were noticed. On GitHub, three trial branches were red on purpose, one for each kind of test.
+
+| Skill | One thing that it changed |
+| --- | --- |
+| superpowers:test-driven-development | The examples in the tests are what the three programs really write. So I saw that pytest sometimes says only "collection failure", and that the real reason stands in other lines |
+| clean-code | The secrets are hidden first, in one place and in the whole report. So no later line can forget it. And the review found a trap: a file that only contains an address somewhere would not have been hidden |
+| superpowers:verification-before-completion | I measured the rule for "looks like a key" with 50,000 random keys of each kind. With my first rule, a part of every second key with a slash in it stayed visible |
+
 ## Open questions or follow-ups
 
 All of them are in `docs/handover.md`.

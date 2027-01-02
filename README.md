@@ -73,6 +73,8 @@ The whole rule is D33 in [`10-decisions.md`](docs/spec/10-decisions.md).
 
 GitHub runs this list on every push (`.github/workflows/checks.yml`). It works on this PC too, from top to bottom. While you build, you need only the lines in the middle, and the server and the page must run for them.
 
+When a test fails on GitHub, the page of that run says under "Annotations" which one, and why. Everybody can read this, so there are no secrets in it.
+
 ```powershell
 docker compose run --rm tools python /docker/dev_secrets.py
 docker compose up --build -d --wait

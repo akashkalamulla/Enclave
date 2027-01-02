@@ -48,6 +48,14 @@ jobs:
       - run: docker compose -f compose.yaml -f compose.prod.yaml run --rm --build e2e
       - run: docker compose -f compose.yaml -f compose.prod.yaml down -v
 
+      # Everybody can read these notes, also without an account. So each one has only the name of a failed
+      # test and its reason, and no secrets (D32)
+      - name: Say in public notes which tests failed, and why
+        if: failure()
+        run: |
+          docker compose exec -T api cat /tmp/pytest.xml | docker compose run --rm -T tools python /docker/failed_tests.py
+          docker compose exec -T web cat /tmp/vitest.xml | docker compose run --rm -T tools python /docker/failed_tests.py
+          cat web/e2e-results/junit.xml | docker compose run --rm -T tools python /docker/failed_tests.py
       - name: Show the logs of what still runs
         if: failure()
         run: |

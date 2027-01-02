@@ -16,6 +16,12 @@ export default defineConfig({
   },
   // Vite packs small files into the page as data: addresses. The strict page rules forbid that.
   build: { assetsInlineLimit: 0 },
-  // The tests in e2e/ are for the robot browser, not for Vitest
-  test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'], setupFiles: './src/test/setup.ts' },
+  test: {
+    environment: 'jsdom',
+    // The tests in e2e/ are for the robot browser, not for Vitest
+    include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: './src/test/setup.ts',
+    // When a check on GitHub is red, docker/failed_tests.py makes public notes from this report
+    reporters: ['default', ['junit', { outputFile: '/tmp/vitest.xml' }]],
+  },
 });

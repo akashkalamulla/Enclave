@@ -204,6 +204,7 @@ Full design: `docs/2026-12-28-main-pool-design.md`.
 - Plain `git merge --no-ff`, no pull requests: only one person works here. The branches stay, so everybody sees what belongs to which feature.
 - Until Gate 4, `production` is only a branch with tested code. The real Enclave with the owner's files does not exist yet.
 - **The repository stays public for now.** Everybody can read the code, the documents and every old version of them. So secrets, email addresses, names of other projects and details about the owner's PC stay out. Commits carry GitHub's private email address. Notes that must not be public are in `docs/private/`, which git ignores.
+- **A red check says what failed (owner, 2027-01-02).** Without an account on GitHub, nobody can read the log of a check, but everybody can read its notes. So when a check is red, it writes there which tests failed: only the name of each one and its reason, with the line in our public code, and no secrets (`docker/failed_tests.py`). The checks may still only read the repository.
 
 ## D33 · Updates of other people's programs
 

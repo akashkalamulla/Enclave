@@ -86,7 +86,7 @@ docker compose up --build                       # start everything and watch the
 docker compose exec api alembic upgrade head    # apply migrations
 docker compose exec api alembic revision --autogenerate -m "add folders"
 docker compose exec api pytest                  # API tests
-docker compose exec api ruff check . && docker compose exec api mypy src
+docker compose exec api ruff check . && docker compose exec api mypy
 docker compose exec web npm run gen:api         # regenerate the TS client after any API change
 docker compose exec web npm test                # unit + component tests (add -- --watch while working)
 docker compose exec web npm run lint            # ESLint (import rules, no-HTML rules)
@@ -113,7 +113,7 @@ Run on every push:
 5. Playwright e2e against the Compose stack (Chromium, with a virtual authenticator), including the **zero-knowledge test**
 6. Before a release: a Playwright run against the **production build behind Caddy** with the strict CSP
 
-Only a change with green checks goes on: from its own branch to `dev`, and after the owner's test to `production` (D32).
+Only a change with green checks goes on: from its own branch to `dev`, and after the owner's test to `production` (D32). When a test fails, the check writes its name and its reason into notes that everybody can read, without secrets (`docker/failed_tests.py`).
 
 ## 7. Production deployment
 
